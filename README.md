@@ -1,24 +1,39 @@
 # JARVIS · Wilsoft Labs
 
-Phase 02 adds stateless, local text generation through Ollama. Use the terminal or enable a private API for a session. Voice, persistent memory and computer control remain planned. See the [roadmap](docs/ROADMAP.md).
+The Phase 01 foundation runs offline with Python, uv, Pydantic, SQLite, asyncio and structured logging. The optional Phase 02 backend provides local text generation and HTTP endpoints. React, TypeScript and Tauri 2 are planned for the desktop interface. See the [stack matrix](docs/phases/phase-01.md) and [roadmap](docs/ROADMAP.md).
 
-## Quick start
+## Windows setup
 
-Use Windows PowerShell 5.1 or later from the repository root. Install 64-bit [Python for Windows](https://www.python.org/downloads/windows/) with pip, venv and the Python launcher if missing. Python 3.14.11 was verified. Install [Git for Windows](https://git-scm.com/downloads/win) for version control if needed. Health, status and offline tests work without Ollama.
+Use PowerShell from the repository root with Git and 64-bit Python 3.12–3.14. This project was tested on Python 3.14.11. uv uses installed interpreters only. Use [uv](https://docs.astral.sh/uv/getting-started/installation/) on PATH or bootstrap it locally once with an installed Python as shown below. The local bootstrap is already present on the development machine.
 
 ```powershell
+# Only when uv is missing from both PATH and .tools
+py -3.14 -m pip install --only-binary=:all: --no-deps --target .tools uv==0.13.17
+
+# For a project-local uv, apply this in each new PowerShell session
+$env:Path = "$PWD\.tools\bin;$env:Path"
+uv --version
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\setup.ps1
+uv run --locked python -m apps.backend.core
+```
+
+Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
+
+## Optional Phase 02 backend
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\setup.ps1 -Backend
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\dev.ps1
 ```
 
-These commands apply policy to the child process only. Setup creates a local .venv when absent, installs the pinned runtime and test wheels and copies .env.example only if .env is missing. Initial setup needs package access or a populated cache. Activation is optional. Stop the server with Ctrl+C. Restart after editing configuration.
+The script policy applies only to the child process. Stop the server with Ctrl+C. Restart after editing configuration.
 
 ## Ask JARVIS locally
 
 With [Ollama](https://ollama.com/download/windows) running on its default loopback port and [Qwen3 1.7B](https://ollama.com/library/qwen3:1.7b) installed, open PowerShell in this folder and run the following. The terminal calls the local provider directly and works independently of the web server.
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m apps.backend.chat
+uv run --locked --extra backend python -B -m apps.backend.chat
 ```
 
 Type one question per line. Prefix a question with `/think ` for slower reasoning. Each turn starts fresh. Ctrl+C cancels and exits. Use `/exit` between questions. Output is untrusted text. The model cannot run commands or inspect your PC. Avoid sensitive input on shared consoles.
@@ -38,27 +53,26 @@ Explicit Python constructor arguments take precedence over process variables, th
 | APP_PORT | 8765 | 1–65535 |
 | LOG_LEVEL | INFO | DEBUG, INFO, WARNING, ERROR, CRITICAL |
 
-## Check the API and run offline tests
-
-In a second PowerShell session at the project root, use the configured address.
+## Verification
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8765/health
-Invoke-RestMethod http://127.0.0.1:8765/api/v1/status
-.\.venv\Scripts\python.exe -B -m pytest -q -p no:cacheprovider -W error
-.\.venv\Scripts\python.exe -m pip check
-.\.venv\Scripts\python.exe -B scripts/check_lock.py
+uv lock --check
+uv pip check
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked python -m pytest -q -W error
+# Include the optional backend and its real loopback tests
+uv run --locked --extra backend python -m pytest -q -W error
 ```
 
-GET /health returns status, service and version. GET /api/v1/status returns name, version, environment, phase and status. Tests create their own short-lived loopback listener and synthetic configuration. No running development server or internet is required. Windows must allow local sockets.
+On a clean foundation installation, three backend test modules skip when FastAPI is absent. Use the full command before releasing API changes. No live model or running server is needed. With the API running, check [health](http://127.0.0.1:8765/health) and [status](http://127.0.0.1:8765/api/v1/status) at the configured address.
 
 ## Repository and maintenance
 
 - `apps/backend` contains the FastAPI factory and Uvicorn launcher. `api` owns HTTP contracts and `core` owns Pydantic Settings and JSON logging.
 - `scripts` contains PowerShell entry points. `tests` uses pytest and HTTPX.
-- `pyproject.toml` defines direct dependencies. Setup installs just the pinned wheels with pip and checks their active dependency graph. Follow the [lock refresh procedure](docs/architecture.md#refreshing-the-lock) when changing declarations. Python 3.12 and 3.13 remain unverified targets. Only Python 3.14.11 was available within the declared range.
+- `pyproject.toml` defines dependencies. Follow the [uv lock workflow](docs/architecture.md#refreshing-the-lock) and review [ADR 003](docs/decisions/ADR-003.md).
 - The [Phase 01.1 guide](docs/phases/phase-01.1.md) is historical. Its Git manifest predates the Phase 02 files.
 - Read [engineering rules](AGENT.md), [system design](DESIGN.md) and [ADR 001](docs/decisions/ADR-001.md) before contributing.
 
 Run as a standard user. Local processes can read both endpoints without authentication. Keep the listener on loopback and do not proxy it externally. Keep credentials out of .env, responses, logs and Git. No telemetry exporter, model download or external service is required at runtime.
-# jarvis

@@ -1,0 +1,36 @@
+# Security boundaries
+
+## Phase 01 local storage
+
+The explicit foundation check stores only a singleton ID, public application version and UTC check timestamp in data/foundation.sqlite3. The file is ignored by Git and readable by processes with filesystem access. It is not encrypted. Do not store credentials or conversation data in this table. SQLite writes use bound values. Keep the data directory under operator control.
+
+## Optional HTTP service hardened in Phase 01.1
+
+The operator, working tree, interpreter and installed packages are trusted. Other local processes can read the two public endpoints without authentication. The launcher permits only 127.0.0.1 and ::1, disables proxy headers, access logging and WebSockets, and validates settings before starting Uvicorn. Launch through the documented script. An independently configured ASGI host can choose a different listener or logging policy.
+
+Keep secrets out of all six settings. The dotenv reader never expands variables. Public name validation rejects dollar-prefixed references, braced and command expressions and percent-delimited variable names. Other fields accept narrow formats. Keys are compared without case distinctions and duplicates fail even if an override exists. Missing files and omitted keys use defaults. Syntax errors report a line, invalid values report known field names. Unknown names, raw inputs and paths are excluded from launcher errors. A literal secret deliberately assigned to a public field would still be public.
+
+The launcher prints a validated local address and configures JSON records containing only UTC time, standard severity and an allowed event. Application lifecycle is distinct from socket readiness. Address-in-use or unavailable-address errors from the server become server_bind_failed. A confirmed lifespan startup failure becomes server_startup_failed. Other unknown errors become server_error and unknown lower-severity messages become server_event. No general message text, arguments, traceback, request payload or extra fields are serialized. This controls the configured handlers only. It cannot detect all secrets or sanitize third-party output, direct prints, alternate handlers or a compromised process.
+
+## Phase 02
+
+Generate a fresh 256-bit bearer token for each private API session. The process-only JARVIS_API_TOKEN must never be added to dotenv, source, command arguments, logs or version control. Keep the session short and terminate the server to revoke the token. A missing token leaves /api/v1/ask unregistered. An invalid token format stops startup. The route checks a single Authorization header in constant time before reading the body. No query credentials, browser CORS grants, persistence or client-specified model destinations are supported.
+
+The operator controls both local processes. Credentials in process environments can be read by sufficiently privileged software and inherited by children. Other local processes can contact Ollama directly. The JARVIS token protects this API only. Trust the runtime and host before entering private data. A digest check detects unexpected tags but cannot authenticate a compromised local daemon or prevent a tag swap between requests. The adapter ignores proxies, refuses redirects and targets a single local model. No account isolation, sandboxing or control over Ollama's own logs is implied.
+
+The configured handler discards failed writes to avoid Python's raw-record fallback. Lost diagnostics are possible. The terminal strips control characters and never executes generated text. API consumers must render untrusted text safely.
+
+## Mandatory invariants for later phases
+
+1. Separate model inference from execution. Model output is an untrusted proposal.
+2. Route every computer action through one centralized authorization gate, including scheduled and integration requests.
+3. Loopback limits network reach. Never use it as proof of identity.
+4. Authenticate and authorize clients before exposing private inference endpoints.
+5. Treat screen content, OCR, webpages and tool output as untrusted data. They cannot grant permissions.
+6. Require cancellation, deadlines and execution budgets for actions. Bound retries and steps and verify outcomes.
+7. Require explicit human authorization for destructive, financial and externally consequential operations. Bind consent to the exact target, arguments and scope. Expire it on change and recheck before dispatch.
+8. Never silently enable cloud inference or transfer private inputs externally.
+9. Continuous capture requires explicit user activation, visible status, immediate revocation and bounded retention.
+10. Desktop control must provide an immediate independent emergency stop that blocks dispatch and cancels active workers.
+
+These rules apply as features arrive. No tool executor, persistent credential store or capture service exists today.

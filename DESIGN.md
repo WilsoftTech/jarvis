@@ -1,0 +1,66 @@
+# JARVIS architecture
+
+Wilsoft Labs aims to deliver responsive, private assistance on Windows. Keep normal processing local, make actions visible and reversible where possible, and keep the user in control when a component fails.
+
+## Phase 01 foundation and optional API
+
+```mermaid
+flowchart LR
+  E[Environment and .env] --> S[Validated settings]
+  S --> Check[Async offline check] --> DB[(SQLite check metadata)]
+  Check --> L
+  S --> F[Optional API factory]
+  S --> U[Uvicorn]
+  C[Local HTTP client] --> U --> F
+  F --> H[GET /health]
+  F --> V[GET /api/v1/status]
+  F --> L[JSON lifecycle and failure events]
+```
+
+The standalone foundation uses uv, Pydantic, pydantic-settings, SQLite, asyncio and standard logging. Pytest and Ruff are development tools. [ADR 003](docs/decisions/ADR-003.md) moves the existing Phase 01.1 HTTP implementation into the optional backend. The launcher validates the file before merging process overrides. The factory attaches only an immutable public status model to application state. Runtime binding and logging settings stay with the launcher. Health describes process liveness only. HTTP errors use a detail field. Structured console events contain UTC time, severity and a controlled identifier. Shutdown exits the lifespan context. Only the explicit foundation check writes SQLite metadata. The web service does not require that database.
+
+See [current boundaries](docs/architecture.md), [security invariants](docs/security.md) and the [review record](docs/phases/phase-01.1.md). The roadmap controls sequencing. The following diagram is conceptual. Every future tool call, including those from integrations and schedules, must cross the authorization gate.
+
+## Phase 02 local text
+
+The terminal and optional authenticated POST /api/v1/ask use the same asynchronous provider interface. Only the reviewed local Qwen3 artifact is accepted. A streaming HTTPX client consumes Ollama output and returns one answer. No prompt history, tool execution, cloud client or external fallback exists. The web service accepts one active generation at a time per process. See [ADR 002](docs/decisions/ADR-002.md).
+
+## Planned boundaries and flow
+
+The diagram below is the target architecture. Beyond the Phase 02 text provider, the components require later phase approval.
+
+```mermaid
+flowchart TD
+  Voice[Wake detector and transcription] --> Session
+  Desktop[Desktop client] --> Session
+  Schedule[Opt-in scheduler] --> Session
+  Session --> Planner
+  Planner <--> Model[Local inference adapter]
+  Planner <--> Memory[Scoped retrieval]
+  Planner --> Gate[Policy and approval]
+  Gate <--> Desktop
+  Gate --> Tools[Bounded tool executor]
+  Tools --> Windows
+  Tools --> Browser
+  Tools --> Vision
+  Tools --> MCP
+  Tools --> Audit[Redacted audit trail]
+  Tools --> Session
+  Session --> Speech[Speech synthesis]
+```
+
+- **Sessions and inference.** Use authenticated loopback JSON for commands and a cancellable event stream for progress. Keep provider-specific model calls behind a local adapter with timeouts, bounded context and explicit unavailable errors. No silent cloud fallback. Benchmark before choosing an engine.
+- **Voice.** An opt-in local wake detector gates a bounded audio buffer. Transcribe locally, route text through the session and synthesize replies locally. Support mute, interruption and a visible microphone indicator. Discard raw audio by default.
+- **Windows and vision.** Prefer typed OS operations and accessible controls. Resolve approved targets, check identity immediately before acting and verify results. Restrict capture to consented windows or regions, discard frames and treat recognized text as untrusted.
+- **Browser.** Isolate an automation profile, constrain origins and downloads, and recheck redirects. Page text cannot grant permissions. Confirm submissions and external side effects.
+- **Memory.** Separate ephemeral conversation from opt-in durable facts. Store provenance, owner and retention metadata. Start with local structured storage and add semantic indexes only after retrieval evaluation. Scope reads before ranking. Delete derived records with their source.
+- **Orchestration.** Validate proposed steps against registered schemas. Apply time, retry and step budgets. Check cancellation before each dispatch. Verify outcomes before retrying side effects. Route coding assistance through scoped workspace tools. Connect approved MCP servers through the same policy gate with explicit data scopes.
+- **Security.** Authenticate clients before adding private routes. Deny unknown tools and paths, constrain resolved paths including links, and keep credentials in OS-protected storage. Require approval bound to exact target and arguments for sensitive operations. Expire approvals on change. An independent stop control must prevent new dispatch and cancel workers. Audit decisions and outcomes without payloads. Never expose unrestricted shell execution.
+- **Desktop and background.** Use React and TypeScript in a Tauri 2 shell in Phase 11. Keep presentation separate from session state. Show activity, permission prompts and stop controls. Use a single per-user background instance with opt-in startup, bounded scheduled work, quiet hours and explicit exit. No privileged service by default.
+- **Distribution.** Plan a signed per-user Windows installer, integrity verification, versioned data migrations, rollback and an explicit uninstall data choice. Separate optional model downloads from setup.
+
+## Capacity and limits
+
+The discovery machine has a Core Ultra 5 115U, about 15.6 GiB usable RAM and Intel Graphics. Only 4.6 GiB was free at inspection. Treat GPU acceleration as unverified. Start with small quantized CPU models and short context. Measure first token latency, throughput, peak working set and responsiveness under concurrent audio load before scaling. Bound queues and serialize expensive inference initially. Isolate blocking workloads in cancellable workers as needed.
+
+Any local process can read both public endpoints. The private endpoint requires a session bearer token. There are no user accounts, persistent conversations, background supervisor or execution engine. See [ADR 001](docs/decisions/ADR-001.md) and the [phase gates](docs/ROADMAP.md).

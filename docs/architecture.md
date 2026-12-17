@@ -1,0 +1,56 @@
+# Current architecture and operations
+
+[DESIGN.md](../DESIGN.md) owns the long-term design. [ADR 001](decisions/ADR-001.md) records why the single-process Windows backend was chosen. [ADR 002](decisions/ADR-002.md) covers local inference. [The roadmap](ROADMAP.md) defines what exists today.
+
+```mermaid
+flowchart LR
+  subgraph Operator
+    File[Optional UTF-8 .env] --> Validate
+    Env[Process variables] --> Validate
+  end
+  subgraph Process[Standard-user backend]
+    Validate[Strict validation] --> Check[Offline check via asyncio]
+    Check --> DB[(SQLite latest check)]
+    Check --> Filter
+    Validate --> Launch[Optional API launcher]
+    Launch --> Server[Uvicorn on loopback]
+    Launch --> Public[Frozen public metadata]
+    Public --> API[FastAPI read-only routes]
+    Server --> API
+    Server --> Auth[Optional session token gate]
+    Auth --> Ask[Validated prompt]
+    Ask --> Provider[Local inference adapter]
+    Server --> Filter[Event allowlist]
+    API --> Filter
+  end
+  Local[Unauthenticated local clients] --> Server
+  API --> Local
+  CLI[Interactive terminal] --> Provider
+  Provider --> Ollama[Trusted local Ollama]
+  Filter --> Console[Console]
+```
+
+## Foundation and optional services
+
+The [Phase 01 matrix](phases/phase-01.md) and [ADR 003](decisions/ADR-003.md) supersede earlier pip instructions. uv resolves one project. The default development environment includes pytest and Ruff. The runtime uses Pydantic, pydantic-settings and python-dotenv. Raw dotenv bindings preserve parse errors and duplicates before interpolation. Recheck the parser when upgrading. SQLite, asyncio and JSON logging use Python's standard library.
+
+The optional backend extra adds FastAPI, Uvicorn and HTTPX. Phase 02 status reports phase 2. The public service identifier stays jarvis. Ollama and model weights are external and optional. Desktop work will use React, TypeScript and Tauri 2 in Phase 11.
+
+## Refreshing the lock
+
+After approving changes to pyproject.toml, run `uv lock` and review the versions, package sources and hashes in uv.lock. Avoid an unrelated upgrade. The lock covers optional packages even when absent from the environment. Keep uv.lock with pyproject.toml in version control. Hashes protect consistency with the reviewed lock and cannot establish publisher trust on their own.
+
+```powershell
+uv lock --check
+uv sync --locked --inexact --no-build --extra backend
+uv pip check
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked --extra backend pytest -q -W error
+```
+
+Omit `--extra backend` for the foundation. With an existing environment, inexact sync preserves unrelated installed packages. For isolation tests use a fresh directory. The compatibility script `python scripts/check_lock.py --backend` runs offline checks without installing anything. The archived pip snapshot has no role in resolution.
+
+## Verification
+
+On Windows with Python 3.14.11, a fresh foundation installed 14 distributions without FastAPI, HTTPX, Uvicorn or Ollama. The offline check wrote one SQLite record. 34 tests passed and three optional modules skipped. Adding the backend extra gave 56 passing tests. Older Python targets remain unverified.
