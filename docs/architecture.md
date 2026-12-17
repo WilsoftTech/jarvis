@@ -34,7 +34,23 @@ flowchart LR
 
 The [Phase 01 matrix](phases/phase-01.md) and [ADR 003](decisions/ADR-003.md) supersede earlier pip instructions. uv resolves one project. The default development environment includes pytest and Ruff. The runtime uses Pydantic, pydantic-settings and python-dotenv. Raw dotenv bindings preserve parse errors and duplicates before interpolation. Recheck the parser when upgrading. SQLite, asyncio and JSON logging use Python's standard library.
 
-The optional backend extra adds FastAPI, Uvicorn and HTTPX. The status endpoint retains the earlier local inference milestone value `phase: 2`. Computer perception is the proposed Phase 02 and remains unverified. The public service identifier stays jarvis. Ollama and model weights are external and optional. Desktop work will use React, TypeScript and Tauri 2 in Phase 08, followed by overlays in Phase 09.
+The optional backend extra adds FastAPI, Uvicorn and HTTPX. The status endpoint retains the earlier local inference milestone value `phase: 2`. It does not report perception readiness. The public service identifier stays jarvis. Ollama and model weights are external and optional. Desktop work will use React, TypeScript and Tauri 2 in Phase 08, followed by overlays in Phase 09.
+
+## Standalone Windows perception
+
+```mermaid
+flowchart LR
+    User --> Picker[Local Tk picker]
+    Picker --> Selection[Foreground identity and geometry]
+    Selection --> Approval[User chooses one operation]
+    Approval --> Worker[Bounded PowerShell worker]
+    Worker --> UIA[UI Automation metadata]
+    Worker --> Window[PrintWindow preview]
+    UIA --> View[Temporary local view]
+    Window --> View
+```
+
+Each read uses a separate child process with a private stdin/stdout pipe. The session serializes operations, rechecks the selected target and drops late results on revocation. The picker and worker are separate from the API, SQLite, model provider and any future action executor. See [ADR 004](decisions/ADR-004.md).
 
 ## Refreshing the lock
 

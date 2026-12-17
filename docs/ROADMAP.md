@@ -1,13 +1,13 @@
 # JARVIS engineering roadmap
 
-**15 phases · Proposed roadmap · Implementation not yet verified**
+**15 phases · Proposed roadmap · Phase 02 implemented with physical multi-display verification pending**
 
-This is the planning sequence for Wilsoft Labs’ local-first Windows assistant. Each row defines a target and a proposed acceptance check. Existing tests and benchmarks cover earlier milestones. They do not establish completion of the phases below.
+This is the planning sequence for Wilsoft Labs’ local-first Windows assistant. Each row defines a target and an acceptance check. [Phase 02 evidence](phases/phase-02-perception.md) covers one physical display and synthetic multi-display layouts. Later phases remain planned.
 
 | Phase | Engineering objective | Planned work | Acceptance check |
 |---|---|---|---|
 | 01 | Core foundation | Project architecture, configuration, AI provider interfaces and automated testing. | Install the [foundation stack](phases/phase-01.md) in a clean environment. Verify strict settings, logging, SQLite check metadata and provider error handling. |
-| 02 | Computer perception | Detect displays, active windows and accessible UI elements. Capture approved screen regions or windows. | Identify the active window and its controls across displays, exclude unrelated content and stop capture on revocation. |
+| 02 | Computer perception | Detect displays, active windows and accessible UI elements. Capture a single approved window in the [local picker](phases/phase-02-perception.md). | Identify the active window and its controls across displays, exclude unrelated content and stop capture on revocation. |
 | 03 | Computer control | Route mouse movement, clicks, keyboard input, scrolling, window management and application launches through centralized authorization. | Exercise each control in a test app, deny an unauthorized target and interrupt an action with the emergency stop. |
 | 04 | Visual intelligence | Interpret screen content and identify interactive elements using pixels and accessibility data. | Locate controls across display scales and abstain when a target is ambiguous. |
 | 05 | Autonomous agent | Plan tasks, validate and execute actions, verify results and recover from failures. | Complete a multistep fixture, prove dry runs have no side effects, enforce time and step limits and recover without repeating an irreversible action. |

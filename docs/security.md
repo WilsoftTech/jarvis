@@ -20,6 +20,12 @@ The operator controls both local processes. Credentials in process environments 
 
 The configured handler discards failed writes to avoid Python's raw-record fallback. Lost diagnostics are possible. The terminal strips control characters and never executes generated text. API consumers must render untrusted text safely.
 
+## Computer perception
+
+The local operator authorizes one read through the [picker](phases/phase-02-perception.md). Display geometry loads at startup. Selection reads process identity, window handle and bounds. Inspection and preview are separate approvals. The worker checks the foreground handle, process ID and start time, thread, process name and bounds before and after observation. No desktop-wide fallback, global input hook, automatic retry, image file, model call or network listener is used.
+
+Cancel, close or timeout invalidates pending reads and terminates the current worker. Cancellation cannot undo a completed native read. A window may change content without changing identity. UI Automation filtering does not mask pixels in the separate preview. Other local software may see the preview. Temporary data is released without a guarantee of secure memory erasure. The operator and local programs are trusted. The worker protocol is internal, not a security boundary against arbitrary local code. Do not expose it to model output or remote callers.
+
 ## Mandatory invariants across all 15 phases
 
 The [roadmap](ROADMAP.md) places consent checks before screen capture in Phase 02 and authorization and emergency cancellation before computer control in Phase 03. Apply them to every later action channel. Phase 14 evaluates enforcement and reliability before the Phase 15 release.

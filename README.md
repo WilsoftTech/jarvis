@@ -1,6 +1,6 @@
 # JARVIS · Wilsoft Labs
 
-The Phase 01 foundation runs offline with Python, uv, Pydantic, SQLite, asyncio and structured logging. The optional backend provides local text generation and HTTP endpoints. React, TypeScript and Tauri 2 are planned for the desktop interface. See the [stack matrix](docs/phases/phase-01.md) and [proposed 15-phase engineering roadmap](docs/ROADMAP.md). Implementation against the new proposal remains unverified.
+The Phase 01 foundation runs offline with Python, uv, Pydantic, SQLite, asyncio and structured logging. Phase 02 adds a standalone Windows picker for one-window perception. The optional backend still provides local text generation and HTTP endpoints. See the [stack matrix](docs/phases/phase-01.md) and [15-phase roadmap](docs/ROADMAP.md).
 
 ## Windows setup
 
@@ -18,6 +18,14 @@ uv run --locked python -m apps.backend.core
 ```
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
+
+## Phase 02 · Computer perception
+
+```powershell
+.\.venv\Scripts\python.exe -B -m apps.backend.perception
+```
+
+Click **Select in 5s**, switch to a safe window and wait. Return to the picker to confirm its identity, choose one controls inspection or pixel preview and switch back to that window within five seconds. **Cancel / clear** discards the result. The picker uses Windows PowerShell 5.1 and Tkinter. It has no API route and never sends content to a model. See [instructions, privacy limits and tests](docs/phases/phase-02-perception.md).
 
 ## Optional local inference backend
 
