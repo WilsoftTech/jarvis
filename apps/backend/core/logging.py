@@ -1,0 +1,67 @@
+import errno
+import json
+import logging
+from datetime import UTC, datetime
+
+_APPLICATION = {
+    "application_startup",
+    "application_shutdown",
+    "request_failed",
+    "foundation_checked",
+}
+_LEVELS = {10: "DEBUG", 20: "INFO", 30: "WARNING", 40: "ERROR", 50: "CRITICAL"}
+_SERVER = {
+    "Started server process [%d]": "server_starting",
+    "Uvicorn running on %s://%s:%d (Press CTRL+C to quit)": "server_started",
+    "Uvicorn running on %s://[%s]:%d (Press CTRL+C to quit)": "server_started",
+    "Application startup failed. Exiting.": "server_startup_failed",
+    "Shutting down": "server_stopping",
+    "Finished server process [%d]": "server_stopped",
+}
+
+
+def _category(record: logging.LogRecord) -> str:
+    # Match only known templates from the locked server, never formatted text.
+    message = record.msg
+    if record.name == "jarvis" and type(message) is str and message in _APPLICATION:
+        return message
+    if record.name == "uvicorn.error":
+        if isinstance(message, OSError) and message.errno in {
+            errno.EADDRINUSE,
+            errno.EADDRNOTAVAIL,
+            10048,
+            10049,
+        }:
+            return "server_bind_failed"
+        if type(message) is str and message in _SERVER:
+            return _SERVER[message]
+    return "server_error" if record.levelno >= logging.ERROR else "server_event"
+
+
+class EventFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        # Never serialize server arguments, exception text or request targets.
+        return json.dumps(
+            {
+                "time": datetime.fromtimestamp(record.created, UTC).isoformat(),
+                "level": _LEVELS.get(record.levelno, "OTHER"),
+                "event": _category(record),
+            }
+        )
+
+
+class SafeHandler(logging.StreamHandler):
+    def handleError(self, record: logging.LogRecord) -> None:
+        # The standard fallback dumps the raw message, args and stack to stderr.
+        # Drop a failed write without retrying a broken sink or recursing.
+        return
+
+
+def configure_logging(level: str) -> None:
+    handler = SafeHandler()
+    handler.setFormatter(EventFormatter())
+    for name in ("jarvis", "uvicorn", "uvicorn.error", "uvicorn.access", "uvicorn.asgi"):
+        logger = logging.getLogger(name)
+        logger.handlers = [handler]
+        logger.setLevel(level)
+        logger.propagate = False
