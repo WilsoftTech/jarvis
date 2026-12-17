@@ -1,4 +1,6 @@
-# Phase 02 · Local text and reasoning
+# Local text and reasoning · Earlier Phase 02
+
+This guide preserves the existing implementation and benchmark record. In the [proposed 15-phase plan](../ROADMAP.md), provider interfaces belong to Core foundation (01) and Computer perception is Phase 02. The existing API phase value follows the earlier numbering.
 
 Implementation verified on the development machine, pending independent review. No voice, computer actions, durable memory or cloud fallback. [ADR 002](../decisions/ADR-002.md) records the design.
 
@@ -50,4 +52,4 @@ Windows 11 x64, Intel Core Ultra 5 115U, Python 3.14.11, Ollama 0.40.23. User-ap
 
 The cancellation measurement is client disconnect to Python task cancellation, not guaranteed engine shutdown. All inference calls used loopback. No network isolation of the separate Ollama process was imposed. These examples do not establish general accuracy. Check consequential answers independently.
 
-Before the [uv migration](../decisions/ADR-003.md), the 54-case offline suite passed on the verified interpreter. pip check and the 25-pin verifier passed. Tests cover missing and mismatched models, redirects, incomplete generation, authentication, concurrency, cancellation, response filtering and all earlier HTTP contracts with the phase field updated. The Phase 01.1 follow-up fixes drop failed log writes, reject percent references with punctuation and reject unknown lock groups. Only README.md was included in the first Git commit. Await explicit approval before Phase 03.
+Before the [uv migration](../decisions/ADR-003.md), the 54-case offline suite passed on the verified interpreter. pip check and the 25-pin verifier passed. Tests cover missing and mismatched models, redirects, incomplete generation, authentication, concurrency, cancellation, response filtering and all earlier HTTP contracts with the phase field updated. The Phase 01.1 follow-up fixes drop failed log writes, reject percent references with punctuation and reject unknown lock groups. Only README.md was included in the first Git commit. Further implementation requires explicit approval under the current roadmap.

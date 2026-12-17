@@ -1,21 +1,45 @@
-# JARVIS roadmap
+# JARVIS engineering roadmap
 
-This is the authoritative sequence for real-time multimodal computer use. The original twelve phases remain in order. Phase 01.1 is a corrective review gate within 01. The later audit checklist described an agent runtime ahead of its implementation. This roadmap assigns those capabilities to the phases below. The revised [Phase 01 stack](phases/phase-01.md) supersedes the initial pip and FastAPI baseline. Phase 01 now stands alone. The already implemented web and local inference paths are optional Phase 02 capabilities.
+**15 phases · Proposed roadmap · Implementation not yet verified**
 
-Every phase requires security review, offline regression tests, updated documentation and explicit approval before starting the next phase. Future dependencies are candidates for evaluation only. Follow the [mandatory security invariants](security.md) across all phases.
+This is the planning sequence for Wilsoft Labs’ local-first Windows assistant. Each row defines a target and a proposed acceptance check. Existing tests and benchmarks cover earlier milestones. They do not establish completion of the phases below.
 
-| Phase and objective | Planned capability and deliverable | Dependency timing | Acceptance gate | Status |
-|---|---|---|---|---|
-| 01 Foundation and architecture | Offline configuration check, structured events and SQLite check metadata | Python 3.12+, uv, Pydantic, pydantic-settings, sqlite3, asyncio, logging, pytest, Ruff and Git | Locked fresh install, durable check record, lint, format and offline tests without backend packages | Implemented |
-| 01.1 Foundation hardening | Strict settings, sanitized diagnostics, lock checks and an independent review record | Reuse locked dotenv and packaging | Verify fail-closed startup, live HTTP, diagnostics and baseline contents, then obtain independent review | Reviewed with conditions, follow-up fixes in 02 |
-| 02 Local AI brain and reasoning | Local provider, stateless terminal, optional authenticated API and [benchmark](phases/phase-02.md) | Optional FastAPI, Uvicorn, HTTPX and Ollama with Qwen3 1.7B | Authenticate before private inference endpoints, answer locally, cancel generation, handle unavailable models and record resource use | Implemented, review pending |
-| 03 Voice communication and wake word | Wake detection, transcription, synthesis and mute controls | Evaluate local audio and speech engines in 03 | Complete a spoken exchange offline and verify mute and interruption | Planned |
-| 04 Windows computer control | Accessible UI perception, scoped app management, centralized permission enforcement and immediate emergency stop | Evaluate Windows accessibility bindings in 04 | Launch an approved app, reject an unapproved target and cancel immediately | Planned |
-| 05 Browser automation | Isolated browsing and confirmed form actions | Evaluate Playwright and browser runtime in 05 | Complete a fixture task and block an unauthorized origin or submission | Planned |
-| 06 Visual intelligence | Screen perception, consented window capture and visual interpretation | Evaluate capture and OCR libraries in 06 | Exclude other windows, require activation and visible status, respect revoked consent | Planned |
-| 07 Persistent memory and knowledge retrieval | Opt-in storage, scoped search and deletion | Extend SQLite beyond operational metadata, assess embeddings in 07 | Retrieve approved facts after restart and remove source and index entries on deletion | Planned |
-| 08 Agent orchestration and autonomous tasks | Task states, tool registry, dry runs, bounded planning, cancellation and audit | Evaluate orchestration libraries only if needed in 08 | Validate transitions, prove dry runs have no effects, enforce time and step budgets and interrupt execution | Planned |
-| 09 Professional integrations and MCP | Scoped external connectors and tool adapters | Evaluate MCP SDK in 09 | Use an approved fixture server and reject undeclared tools and data access | Planned |
-| 10 Proactive intelligence and scheduling | User-controlled reminders and scheduled jobs | Evaluate scheduler and notification bindings in 10 | Deliver once across restart and honor pause, quiet hours and cancellation | Planned |
-| 11 Native desktop interface | Accessible conversation, screen overlays, permission and activity views | React + TypeScript with Tauri 2 in 11 | Exercise approval, denial and emergency stop from the UI and dismiss overlays | Planned |
-| 12 Security hardening, optimization and production deployment | Threat review, performance budgets, installer and opt-in startup | Evaluate signing, packaging and profiling tools in 12 | Pass security and resource checks, clean install, upgrade, rollback and uninstall tests | Planned |
+| Phase | Engineering objective | Planned work | Acceptance check |
+|---|---|---|---|
+| 01 | Core foundation | Project architecture, configuration, AI provider interfaces and automated testing. | Install the [foundation stack](phases/phase-01.md) in a clean environment. Verify strict settings, logging, SQLite check metadata and provider error handling. |
+| 02 | Computer perception | Detect displays, active windows and accessible UI elements. Capture approved screen regions or windows. | Identify the active window and its controls across displays, exclude unrelated content and stop capture on revocation. |
+| 03 | Computer control | Route mouse movement, clicks, keyboard input, scrolling, window management and application launches through centralized authorization. | Exercise each control in a test app, deny an unauthorized target and interrupt an action with the emergency stop. |
+| 04 | Visual intelligence | Interpret screen content and identify interactive elements using pixels and accessibility data. | Locate controls across display scales and abstain when a target is ambiguous. |
+| 05 | Autonomous agent | Plan tasks, validate and execute actions, verify results and recover from failures. | Complete a multistep fixture, prove dry runs have no side effects, enforce time and step limits and recover without repeating an irreversible action. |
+| 06 | Browser intelligence | Navigate websites, interact with forms and complete browser workflows in an isolated profile. | Complete a local form workflow, block an unauthorized redirect and require approval before external submission. |
+| 07 | Voice intelligence | Add speech recognition, spoken responses, wake-word activation, mute and interruption. | Complete a spoken exchange offline. Verify mute prevents activation and interruption stops speech. |
+| 08 | Desktop application | Build a native Windows interface, system tray and floating assistant using Tauri 2, React and TypeScript. | Open and dismiss the assistant, approve and deny a request, trigger emergency stop and exit from the tray. |
+| 09 | Visual overlays | Add screen annotations, highlights, step-by-step guidance and a distinct agent cursor. | Keep highlights aligned across displays and scaling changes. Allow dismissal while preserving user pointer control. |
+| 10 | Real-time multimodal engine | Coordinate concurrent screen, audio, reasoning and action streams with bounded queues and cancellation. | Measure latency and resource use under simultaneous input. Discard stale observations and stop pending actions after interruption. |
+| 11 | Memory system | Store opt-in preferences and task history. Support semantic retrieval, provenance and deletion. | Retrieve approved facts after restart, enforce access scope and remove derived index entries with their sources. |
+| 12 | Professional tools | Integrate Excel, Word, PDFs, coding workflows, scoped file operations and external services through approved connectors including MCP. | Complete reversible tasks on fixture files and deny out-of-scope access, unapproved edits and unauthorized transfers. |
+| 13 | Proactive automation | Support scheduled tasks, workflow triggers, notifications and opt-in background operations. | Run a scheduled job once across restart. Respect pause, quiet hours, cancellation and revoked permissions. |
+| 14 | Performance and security | Optimize latency and resource use, audit permission enforcement and improve reliability. | Compare measurements with agreed budgets. Test denial, revocation, recovery, redaction and emergency stop across execution paths. |
+| 15 | Production release | Deliver a signed Windows installer, evaluation benchmarks, deployment guidance, upgrades and rollback. | Run release benchmarks on supported hardware and verify clean install, upgrade, rollback and uninstall on a fresh Windows system. |
+
+## Requirements across all phases
+
+- Apply [security requirements](security.md) from the start. Require consent for capture in 02 and centralized authorization before the first action in 03. Phase 14 audits and strengthens those controls.
+- Keep inference separate from execution. Screen content, webpages, files and model outputs cannot authorize actions. Recheck the target and permission before dispatch.
+- Introduce dependencies only when required. Each phase requires regression tests, security review, updated documentation and a local commit for completed work. Obtain explicit approval before starting the next phase.
+
+## Reading earlier records
+
+The previous 12-phase plan used different numbers. The [hardening review](phases/phase-01.1.md) and [local inference record](phases/phase-02.md) retain their original filenames. The optional FastAPI service, terminal chat and Ollama adapter remain available. The API’s existing `phase: 2` identifies the earlier local inference milestone. It does not establish computer perception readiness.
+
+| Earlier work | Current planning scope |
+|---|---|
+| 01, 01.1 and 02 · Foundation, hardening and local inference | 01 · Core foundation and AI provider interfaces, with existing optional integrations retained |
+| 04 and 06 · Windows control and screen understanding | 02–04 · Perception, control and visual intelligence |
+| 08, 05 and 03 · Agent, browser and voice | 05–07 · Autonomous agent, browser intelligence and voice intelligence |
+| 11 · Desktop experience | 08–09 · Desktop application and visual overlays |
+| Coordination across input and action channels | 10 · Dedicated real-time multimodal integration milestone |
+| 07, 09 and 10 · Memory, integrations and scheduling | 11–13 · Memory system, professional tools and proactive automation |
+| 12 · Hardening and deployment | 14–15 · Performance and security, then production release |
+
+See [system design](../DESIGN.md) for the target architecture and [current implementation](architecture.md) for the runtime and verification commands.

@@ -2,7 +2,7 @@
 
 Wilsoft Labs aims to deliver responsive, private assistance on Windows. Keep normal processing local, make actions visible and reversible where possible, and keep the user in control when a component fails.
 
-## Phase 01 foundation and optional API
+## Existing foundation and optional API
 
 ```mermaid
 flowchart LR
@@ -21,13 +21,13 @@ The standalone foundation uses uv, Pydantic, pydantic-settings, SQLite, asyncio 
 
 See [current boundaries](docs/architecture.md), [security invariants](docs/security.md) and the [review record](docs/phases/phase-01.1.md). The roadmap controls sequencing. The following diagram is conceptual. Every future tool call, including those from integrations and schedules, must cross the authorization gate.
 
-## Phase 02 local text
+## Existing local text provider
 
 The terminal and optional authenticated POST /api/v1/ask use the same asynchronous provider interface. Only the reviewed local Qwen3 artifact is accepted. A streaming HTTPX client consumes Ollama output and returns one answer. No prompt history, tool execution, cloud client or external fallback exists. The web service accepts one active generation at a time per process. See [ADR 002](docs/decisions/ADR-002.md).
 
 ## Planned boundaries and flow
 
-The diagram below is the target architecture. Beyond the Phase 02 text provider, the components require later phase approval.
+The [proposed 15-phase roadmap](docs/ROADMAP.md) separates observation (02), authorized control (03) and visual interpretation (04). The agent (05) can dispatch actions only through the policy gate. The diagram shows the target design. Implementation against the new sequence remains unverified.
 
 ```mermaid
 flowchart TD
@@ -53,10 +53,11 @@ flowchart TD
 - **Voice.** An opt-in local wake detector gates a bounded audio buffer. Transcribe locally, route text through the session and synthesize replies locally. Support mute, interruption and a visible microphone indicator. Discard raw audio by default.
 - **Windows and vision.** Prefer typed OS operations and accessible controls. Resolve approved targets, check identity immediately before acting and verify results. Restrict capture to consented windows or regions, discard frames and treat recognized text as untrusted.
 - **Browser.** Isolate an automation profile, constrain origins and downloads, and recheck redirects. Page text cannot grant permissions. Confirm submissions and external side effects.
-- **Memory.** Separate ephemeral conversation from opt-in durable facts. Store provenance, owner and retention metadata. Start with local structured storage and add semantic indexes only after retrieval evaluation. Scope reads before ranking. Delete derived records with their source.
+- **Real-time coordination (Phase 10).** Timestamp observations, bound queues and discard stale screen and audio inputs. Propagate cancellation through reasoning and action dispatch. Revalidate targets after interruptions.
+- **Memory (Phase 11).** Separate ephemeral conversation from opt-in durable facts. Store provenance, owner and retention metadata. Start with local structured storage and add semantic indexes only after retrieval evaluation. Scope reads before ranking. Delete derived records with their source.
 - **Orchestration.** Validate proposed steps against registered schemas. Apply time, retry and step budgets. Check cancellation before each dispatch. Verify outcomes before retrying side effects. Route coding assistance through scoped workspace tools. Connect approved MCP servers through the same policy gate with explicit data scopes.
 - **Security.** Authenticate clients before adding private routes. Deny unknown tools and paths, constrain resolved paths including links, and keep credentials in OS-protected storage. Require approval bound to exact target and arguments for sensitive operations. Expire approvals on change. An independent stop control must prevent new dispatch and cancel workers. Audit decisions and outcomes without payloads. Never expose unrestricted shell execution.
-- **Desktop and background.** Use React and TypeScript in a Tauri 2 shell in Phase 11. Keep presentation separate from session state. Show activity, permission prompts and stop controls. Use a single per-user background instance with opt-in startup, bounded scheduled work, quiet hours and explicit exit. No privileged service by default.
+- **Desktop and background.** Use React and TypeScript in a Tauri 2 shell in Phase 08. Add dismissible overlays and a distinct agent cursor in Phase 09. Keep presentation separate from session state. Show activity, permission prompts and stop controls. Use a single per-user background instance with opt-in startup, bounded scheduled work, quiet hours and explicit exit. No privileged service by default.
 - **Distribution.** Plan a signed per-user Windows installer, integrity verification, versioned data migrations, rollback and an explicit uninstall data choice. Separate optional model downloads from setup.
 
 ## Capacity and limits

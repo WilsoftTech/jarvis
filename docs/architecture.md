@@ -1,6 +1,6 @@
 # Current architecture and operations
 
-[DESIGN.md](../DESIGN.md) owns the long-term design. [ADR 001](decisions/ADR-001.md) records why the single-process Windows backend was chosen. [ADR 002](decisions/ADR-002.md) covers local inference. [The roadmap](ROADMAP.md) defines what exists today.
+[DESIGN.md](../DESIGN.md) owns the long-term design. [ADR 001](decisions/ADR-001.md) records why the single-process Windows backend was chosen. [ADR 002](decisions/ADR-002.md) covers local inference. The [15-phase roadmap](ROADMAP.md) describes proposed work. This document describes the existing runtime.
 
 ```mermaid
 flowchart LR
@@ -34,7 +34,7 @@ flowchart LR
 
 The [Phase 01 matrix](phases/phase-01.md) and [ADR 003](decisions/ADR-003.md) supersede earlier pip instructions. uv resolves one project. The default development environment includes pytest and Ruff. The runtime uses Pydantic, pydantic-settings and python-dotenv. Raw dotenv bindings preserve parse errors and duplicates before interpolation. Recheck the parser when upgrading. SQLite, asyncio and JSON logging use Python's standard library.
 
-The optional backend extra adds FastAPI, Uvicorn and HTTPX. Phase 02 status reports phase 2. The public service identifier stays jarvis. Ollama and model weights are external and optional. Desktop work will use React, TypeScript and Tauri 2 in Phase 11.
+The optional backend extra adds FastAPI, Uvicorn and HTTPX. The status endpoint retains the earlier local inference milestone value `phase: 2`. Computer perception is the proposed Phase 02 and remains unverified. The public service identifier stays jarvis. Ollama and model weights are external and optional. Desktop work will use React, TypeScript and Tauri 2 in Phase 08, followed by overlays in Phase 09.
 
 ## Refreshing the lock
 

@@ -12,7 +12,7 @@ Keep secrets out of all six settings. The dotenv reader never expands variables.
 
 The launcher prints a validated local address and configures JSON records containing only UTC time, standard severity and an allowed event. Application lifecycle is distinct from socket readiness. Address-in-use or unavailable-address errors from the server become server_bind_failed. A confirmed lifespan startup failure becomes server_startup_failed. Other unknown errors become server_error and unknown lower-severity messages become server_event. No general message text, arguments, traceback, request payload or extra fields are serialized. This controls the configured handlers only. It cannot detect all secrets or sanitize third-party output, direct prints, alternate handlers or a compromised process.
 
-## Phase 02
+## Existing local inference and private API
 
 Generate a fresh 256-bit bearer token for each private API session. The process-only JARVIS_API_TOKEN must never be added to dotenv, source, command arguments, logs or version control. Keep the session short and terminate the server to revoke the token. A missing token leaves /api/v1/ask unregistered. An invalid token format stops startup. The route checks a single Authorization header in constant time before reading the body. No query credentials, browser CORS grants, persistence or client-specified model destinations are supported.
 
@@ -20,7 +20,9 @@ The operator controls both local processes. Credentials in process environments 
 
 The configured handler discards failed writes to avoid Python's raw-record fallback. Lost diagnostics are possible. The terminal strips control characters and never executes generated text. API consumers must render untrusted text safely.
 
-## Mandatory invariants for later phases
+## Mandatory invariants across all 15 phases
+
+The [roadmap](ROADMAP.md) places consent checks before screen capture in Phase 02 and authorization and emergency cancellation before computer control in Phase 03. Apply them to every later action channel. Phase 14 evaluates enforcement and reliability before the Phase 15 release.
 
 1. Separate model inference from execution. Model output is an untrusted proposal.
 2. Route every computer action through one centralized authorization gate, including scheduled and integration requests.

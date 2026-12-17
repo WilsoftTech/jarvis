@@ -1,6 +1,6 @@
 # Phase 01.1 · Foundation hardening and review
 
-**Historical Phase 01.1 snapshot.** The follow-up review found a logging fallback leak, a percent-expression validation gap and unchecked extra dependency groups. The user subsequently authorized Phase 02. See [Phase 02](phase-02.md) for follow-up verification. The original 31-file manifest below is obsolete for the current tree and must not be used to stage Phase 02.
+**Historical Phase 01.1 snapshot.** All phase references below use the earlier numbering. See the [15-phase proposal](../ROADMAP.md) for current planning. The follow-up review found a logging fallback leak, a percent-expression validation gap and unchecked extra dependency groups. The user subsequently authorized Phase 02. See [Phase 02](phase-02.md) for follow-up verification. The original 31-file manifest below is obsolete for the current tree and must not be used to stage Phase 02.
 
 ## Scope and evidence
 

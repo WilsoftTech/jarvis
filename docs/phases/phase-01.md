@@ -1,6 +1,6 @@
 # Phase 01 · Technology baseline
 
-This is the current foundation policy. The original Phase 01 FastAPI build and [hardening review](phase-01.1.md) remain historical evidence. [ADR 003](../decisions/ADR-003.md) records the transition. No rollback of Phase 02 is required.
+This is the current foundation policy. The original Phase 01 FastAPI build and [hardening review](phase-01.1.md) remain historical evidence. [ADR 003](../decisions/ADR-003.md) records the transition. The [proposed roadmap](../ROADMAP.md) includes AI provider interfaces in Core foundation. The existing local model runtime and HTTP API stay optional. Their earlier phase labels are historical.
 
 | Technology | Purpose | Phase 01 |
 |---|---|---|
@@ -14,10 +14,10 @@ This is the current foundation policy. The original Phase 01 FastAPI build and [
 | pytest | Automated tests | Development |
 | Ruff | Linting and formatting | Development |
 | Git | Version control | Required |
-| FastAPI | Local backend API | Deferred to optional Phase 02 backend |
-| React + TypeScript | Desktop UI | Deferred to Phase 11 |
-| Tauri 2 | Native desktop application | Deferred to Phase 11 |
-| Ollama | Local model inference | Deferred to Phase 02, external runtime |
+| FastAPI | Local backend API | Optional backend, outside the required foundation |
+| React + TypeScript | Desktop UI | Deferred to Phase 08 |
+| Tauri 2 | Native desktop application | Deferred to Phase 08 |
+| Ollama | Local model inference | Optional external runtime |
 
 python-dotenv is a direct runtime dependency for strict, non-interpolating parsing. It already belongs to the pydantic-settings dependency graph. SQLite, logging and asyncio need no PyPI packages.
 

@@ -1,6 +1,6 @@
 # JARVIS · Wilsoft Labs
 
-The Phase 01 foundation runs offline with Python, uv, Pydantic, SQLite, asyncio and structured logging. The optional Phase 02 backend provides local text generation and HTTP endpoints. React, TypeScript and Tauri 2 are planned for the desktop interface. See the [stack matrix](docs/phases/phase-01.md) and [roadmap](docs/ROADMAP.md).
+The Phase 01 foundation runs offline with Python, uv, Pydantic, SQLite, asyncio and structured logging. The optional backend provides local text generation and HTTP endpoints. React, TypeScript and Tauri 2 are planned for the desktop interface. See the [stack matrix](docs/phases/phase-01.md) and [proposed 15-phase engineering roadmap](docs/ROADMAP.md). Implementation against the new proposal remains unverified.
 
 ## Windows setup
 
@@ -19,7 +19,7 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
-## Optional Phase 02 backend
+## Optional local inference backend
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\setup.ps1 -Backend
@@ -38,7 +38,7 @@ uv run --locked --extra backend python -B -m apps.backend.chat
 
 Type one question per line. Prefix a question with `/think ` for slower reasoning. Each turn starts fresh. Ctrl+C cancels and exits. Use `/exit` between questions. Output is untrusted text. The model cannot run commands or inspect your PC. Avoid sensitive input on shared consoles.
 
-For another machine, obtain permission before downloading weights with `ollama pull qwen3:1.7b`. Setup never downloads them. Check the reviewed digest in [inference.py](apps/backend/inference.py) if the tag changes. See [Phase 02](docs/phases/phase-02.md) for the optional authenticated API, limits, benchmark and cancellation semantics.
+For another machine, obtain permission before downloading weights with `ollama pull qwen3:1.7b`. Setup never downloads them. Check the reviewed digest in [inference.py](apps/backend/inference.py) if the tag changes. See the [local inference guide](docs/phases/phase-02.md) for the optional authenticated API, limits, benchmark and cancellation semantics.
 
 ## Configuration
 
@@ -72,7 +72,7 @@ On a clean foundation installation, three backend test modules skip when FastAPI
 - `apps/backend` contains the FastAPI factory and Uvicorn launcher. `api` owns HTTP contracts and `core` owns Pydantic Settings and JSON logging.
 - `scripts` contains PowerShell entry points. `tests` uses pytest and HTTPX.
 - `pyproject.toml` defines dependencies. Follow the [uv lock workflow](docs/architecture.md#refreshing-the-lock) and review [ADR 003](docs/decisions/ADR-003.md).
-- The [Phase 01.1 guide](docs/phases/phase-01.1.md) is historical. Its Git manifest predates the Phase 02 files.
+- The [Phase 01.1 guide](docs/phases/phase-01.1.md) is historical. Its Git manifest predates the local inference files.
 - Read [engineering rules](AGENT.md), [system design](DESIGN.md) and [ADR 001](docs/decisions/ADR-001.md) before contributing.
 
 Run as a standard user. Local processes can read both endpoints without authentication. Keep the listener on loopback and do not proxy it externally. Keep credentials out of .env, responses, logs and Git. No telemetry exporter, model download or external service is required at runtime.
