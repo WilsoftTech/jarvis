@@ -19,9 +19,19 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
-## Phase 09 · Visual overlays
+## Phase 10 · Real-time multimodal engine
 
-Phases 01–09 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
+Phases 01–10 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
+
+Measure concurrent screen, audio, reasoning and action streams with bounded queues and interruption. No microphone, window capture or control is used. Add `--extra backend` and `--model` to include local Qwen.
+
+```powershell
+uv run --locked python -B -m scripts.bench_realtime --seconds 20
+```
+
+See [engine design and results](docs/phases/phase-10.md).
+
+## Phase 09 · Visual overlays
 
 In the perception picker, select a safe window and choose **Guide once (pixels + controls)**. Switch back within five seconds. Unique native controls are highlighted one at a time with a drawn JARVIS pointer. Your mouse keeps working through the overlay. **Ctrl+Alt+F9** advances and **Ctrl+Alt+F10** ends the guide. The desktop assistant's **Guide** button opens a short panel tour. See [overlay scope and checks](docs/phases/phase-09.md).
 

@@ -34,6 +34,10 @@ Cancel, close or timeout invalidates pending reads and terminates the current wo
 
 **Guide once** uses the same selection and combined read as **Locate once**, then draws in a separate click-through window for up to 30 seconds. It reads only the bounds and class of approved child handles. It never moves the system cursor, injects input, hooks the keyboard or takes focus. The two hotkeys are registered only while the guide is visible. Revocation kills the overlay process. Highlights are untrusted observations and cannot authorize an action. Other software can see the overlay on screen.
 
+## Real-time coordination
+
+The engine adds no capture, microphone, model or action authority. Callers bring their own approved sources and dispatch functions. A proposal needs a fresh observation from the current epoch and is consumed once. Interruption is not the emergency stop. It cancels queued and pending work but cannot recall a dispatch already running, which stays under the gate's deadline and stop latch. Observation payloads are hidden from object representations, and the one engine log event carries no content. The resource sampler reads only memory and CPU counters.
+
 ## Phase 03 control boundary
 
 Only the interactive control and supervised agent panels can request actions in the shipped application. Each confirmation covers a fixed launch or one action on the current child, with the exact text, window, control, rectangle and maximization state. Reviews expire after 30 seconds and are consumed before dispatch. Messages address native pad controls directly. Pointer movement checks the visible hit target and mouse buttons. The stop latch blocks later work even if a dialog remains open.

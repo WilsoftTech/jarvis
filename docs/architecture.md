@@ -97,6 +97,10 @@ flowchart LR
 
 Each read uses a separate child process with a private stdin/stdout pipe. The session serializes operations, rechecks the selected target and drops late results on revocation. The picker and worker are separate from the API, SQLite, model provider and control panel. The visual read returns counts and control metadata to `perception/visual.py`. Preview and controls-only reads remain independent. See [ADR 004](decisions/ADR-004.md) and [ADR 006](decisions/ADR-006.md).
 
+## Real-time coordination
+
+`realtime/engine.py` holds per-source queues, one pending action slot and an epoch counter on a single event loop. `realtime/sources.py` adapts the existing perception worker and fixture speech recognition. `realtime/resources.py` reads Windows process counters. Interruption runs cancel hooks and cancels tracked tasks, which kill their child processes. Only `scripts/bench_realtime.py` uses the engine today. See [Phase 10](phases/phase-10.md) and [ADR 012](decisions/ADR-012.md).
+
 ## Refreshing the lock
 
 After approving changes to pyproject.toml, run `uv lock` and review the versions, package sources and hashes in uv.lock. Avoid an unrelated upgrade. The lock covers optional packages even when absent from the environment. Keep uv.lock with pyproject.toml in version control. Hashes protect consistency with the reviewed lock and cannot establish publisher trust on their own.

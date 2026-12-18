@@ -57,6 +57,10 @@ The [Windows assistant](docs/phases/phase-08.md) embeds a React and TypeScript i
 
 The [guide](docs/phases/phase-09.md) highlights unique native controls from one approved locate in a click-through overlay with a drawn agent pointer. It follows live control geometry and ends on hotkey, timeout, focus loss or revocation. The desktop assistant adds an in-panel quick guide. [ADR 011](docs/decisions/ADR-011.md) records the overlay boundaries.
 
+## Phase 10 real-time engine
+
+The [engine](docs/phases/phase-10.md) coordinates screen, audio, reasoning and action streams in one asyncio loop. Queues are bounded and freshness-checked, results inherit their input's age, and an interruption epoch drops queued work, pending proposals and workers together. [ADR 012](docs/decisions/ADR-012.md) records the measurements approach.
+
 ## Planned boundaries and flow
 
 The [15-phase roadmap](docs/ROADMAP.md) separates observation (02), authorized control (03) and visual interpretation (04). The supervised agent (05) dispatches actions through the policy gate. The diagram shows the target design. The current picker cannot execute actions.

@@ -1,8 +1,8 @@
 # JARVIS engineering roadmap
 
-**15 phases · 9 implementations complete · Phase 10 is next**
+**15 phases · 10 implementations complete · Phase 11 is next**
 
-Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately. Phases 10–15 remain planned.
+Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately. Phases 11–15 remain planned.
 
 | Phase | Implementation | Verification scope |
 |---|---|---|
@@ -15,6 +15,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [07 · Voice intelligence](phases/phase-07.md) | 100% complete | Single-turn wake, commands, reviewed local dictation, mute and interruption. Recognition tested with generated audio. Physical microphone testing remains open. |
 | [08 · Desktop application](phases/phase-08.md) | 100% complete | Tauri floating assistant, tray handlers, approval and denial, local Qwen response, stop and exit. Development build only. |
 | [09 · Visual overlays](phases/phase-09.md) | 100% complete | Click-through native control highlights with a drawn pointer, live resize tracking, hotkey advance and dismissal at both DPI modes, and the panel tour. One display only. Multi-display alignment remains open. |
+| [10 · Real-time multimodal engine](phases/phase-10.md) | 100% complete | Bounded freshness queues and epoch interruption. Live concurrent display reads, synthesized speech recognition and local Qwen with latency and resource measurements. Stale answers discarded, an in-flight generation cancelled and a pending action blocked. Not yet wired to the desktop, voice or control panels. |
 
 ## Engineering objectives
 
