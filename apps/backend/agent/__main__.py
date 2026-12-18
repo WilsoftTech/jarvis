@@ -31,6 +31,7 @@ def main() -> None:
     from tkinter import ttk
 
     from ..control.windows import EmergencyStop, WindowsPad
+    from ..realtime.coordinator import Coordinator
 
     configure_logging("INFO")
     ctypes.windll.user32.SetProcessDPIAware()
@@ -39,7 +40,11 @@ def main() -> None:
         stop.start()
     except Denied:
         raise SystemExit("Cannot register Ctrl+Alt+F8. Agent disabled.") from None
+    coordinator = None
+    interrupted = Event()
+    generation = [0]
     try:
+        coordinator = Coordinator()
         root = tk.Tk()
         root.title("JARVIS | Supervised agent")
         root.geometry("+455+60")
@@ -65,14 +70,15 @@ def main() -> None:
         def confirm(review: Review, index: int, expires: float) -> bool:
             accepted = Event()
             messages.put((review, index, expires, accepted))
-            while monotonic() < expires and not stop.stopped.is_set():
+            while monotonic() < expires and not stop.stopped.is_set() and not interrupted.is_set():
                 if accepted.wait(0.05):
                     return True
             return False
 
         def work(goal: Goal) -> None:
             try:
-                messages.put(Task(WindowsPad(), stop.stopped).run(goal, confirm))
+                task = Task(WindowsPad(), stop.stopped, coordinator=coordinator)
+                messages.put(task.run(goal, confirm))
             except Exception:  # noqa: BLE001 - suppress private exception details at UI boundary
                 logging.getLogger("jarvis").error("task_failed")
                 stop.stopped.set()
@@ -90,6 +96,9 @@ def main() -> None:
             note.delete(0, "end")
             for widget in (note, checkbox, browse, dry, run):
                 widget.configure(state="disabled")
+            interrupted.clear()
+            generation[0] += 1
+            pause.configure(state="normal")
             status.set("Preparing first review…")
             Thread(target=work, args=(goal,)).start()
 
@@ -106,6 +115,16 @@ def main() -> None:
                 return
             if isinstance(message, Result):
                 approve.configure(state="disabled")
+                pause.configure(state="disabled")
+                if message.outcome is Outcome.INTERRUPTED:
+                    for widget in (note, checkbox, browse, dry, run):
+                        widget.configure(state="normal")
+                    status.set(
+                        f"Interrupted · {message.verified} verified steps. Inspect and close "
+                        "the pad. Start a new task when ready."
+                    )
+                    root.after(50, poll)
+                    return
                 reason = {
                     Outcome.COMPLETED: "Completed",
                     Outcome.EXPIRED: "Expired",
@@ -133,8 +152,15 @@ def main() -> None:
                 accepted.set()
 
             # A second click from the previous review must not advance a new step.
+            current = generation[0]
+
             def arm() -> None:
-                if not stop.stopped.is_set() and monotonic() < expires:
+                if (
+                    not stop.stopped.is_set()
+                    and not interrupted.is_set()
+                    and generation[0] == current
+                    and monotonic() < expires
+                ):
                     approve.configure(command=accept, state="normal")
 
             root.after(650, arm)
@@ -144,11 +170,21 @@ def main() -> None:
             stop.stopped.set()
             root.destroy()
 
+        def interrupt(_event=None) -> None:
+            # Ends the current task only. The emergency stop below locks the agent.
+            if pause.instate(["!disabled"]):
+                interrupted.set()
+                approve.configure(state="disabled")
+                status.set("Interrupting the current step…")
+                coordinator.interrupt()
+
         dry = ttk.Button(panel, text="Dry run", command=lambda: start(True))
         run = ttk.Button(panel, text="Start supervised task", command=lambda: start(False))
         approve = ttk.Button(panel, text="Approve this step once", state="disabled")
-        for button in (dry, run, approve):
+        pause = ttk.Button(panel, text="Interrupt step   Esc", state="disabled", command=interrupt)
+        for button in (dry, run, approve, pause):
             button.pack(fill="x", pady=2)
+        root.bind("<Escape>", interrupt)
         tk.Button(
             panel,
             text="Decline / STOP   Ctrl+Alt+F8",
@@ -161,6 +197,8 @@ def main() -> None:
         root.mainloop()
     finally:
         stop.close()
+        if coordinator is not None:
+            coordinator.close()
 
 
 if __name__ == "__main__":

@@ -125,3 +125,22 @@ def test_stop_during_resolution_prevents_dispatch():
     with pytest.raises(Denied):
         fake.gate.approve_once(review)
     assert not fake.effects
+
+
+def test_abort_ends_one_dispatch_without_latching_stop():
+    fixture = Fake()
+    abort = Event()
+    perform = fixture.perform
+
+    def interrupt(action, target, char, check):
+        perform(action, target, char, check)
+        abort.set()
+
+    fixture.perform = interrupt
+    with pytest.raises(Denied):
+        fixture.gate.approve_once(fixture.gate.review(Action.TYPE, "abc"), abort=abort)
+    assert [effect[2] for effect in fixture.effects] == ["a"]
+    assert not fixture.stop.is_set()
+    fixture.perform = perform
+    fixture.gate.approve_once(fixture.gate.review(Action.CLICK))
+    assert fixture.effects[-1][0] is Action.CLICK

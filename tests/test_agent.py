@@ -2,6 +2,7 @@ import logging
 import sys
 from dataclasses import replace
 from threading import Event
+from time import monotonic, sleep
 from unittest.mock import Mock
 
 import pytest
@@ -10,6 +11,7 @@ from apps.backend.agent.__main__ import main
 from apps.backend.agent.task import Goal, Outcome, Result, Task, plan
 from apps.backend.control.gate import Action, Denied, Target
 from apps.backend.core.logging import EventFormatter
+from apps.backend.realtime.engine import Source
 
 
 class Fixture:
@@ -167,3 +169,72 @@ def test_partial_work_never_replayed(failure):
     result = fixture.task.run(Goal("xy"), yes)
     assert result == Result(Outcome.CANCELLED if failure == "stop" else Outcome.FAILED, 1)
     assert fixture.effects == [(Action.LAUNCH, ""), (Action.TYPE, "x")]
+
+
+@pytest.fixture
+def coordinator():
+    from apps.backend.realtime.coordinator import Coordinator
+
+    instance = Coordinator()
+    yield instance
+    instance.close()
+
+
+def coordinated(coordinator):
+    fixture = Fixture()
+    fixture.task = Task(fixture, fixture.stop, clock=lambda: fixture.now, coordinator=coordinator)
+    return fixture
+
+
+def test_coordinated_task_dispatches_from_fresh_observations(coordinator):
+    fixture = coordinated(coordinator)
+    result = fixture.task.run(Goal("xy", inspect_scroll=True), yes)
+    assert result == Result(Outcome.COMPLETED, 5)
+    assert len(fixture.effects) == 6
+    assert coordinator.engine.stats[Source.ACTION].delivered == 5
+
+
+def test_interrupt_during_review_does_not_latch_stop(coordinator):
+    fixture = coordinated(coordinator)
+
+    def interrupt_second(review, index, expires):
+        if index == 2:
+            coordinator.interrupt().result(2)
+            return False
+        return True
+
+    assert fixture.task.run(Goal("x"), interrupt_second) == Result(Outcome.INTERRUPTED, 1)
+    assert fixture.effects == [(Action.LAUNCH, "")] and not fixture.stop.is_set()
+    again = coordinated(coordinator)
+    assert again.task.run(Goal("x", False), yes) == Result(Outcome.COMPLETED, 2)
+
+
+def test_interrupt_mid_typing_stops_between_characters(coordinator):
+    fixture = coordinated(coordinator)
+    perform = fixture.perform
+
+    def interrupt_after_first(action, target, char, check):
+        perform(action, target, char, check)
+        if action is Action.TYPE and char == "a":
+            epoch = coordinator.epoch
+            coordinator.interrupt()
+            until = monotonic() + 2
+            while coordinator.epoch == epoch and monotonic() < until:
+                sleep(0.005)
+
+    fixture.perform = interrupt_after_first
+    assert fixture.task.run(Goal("abcd"), yes) == Result(Outcome.INTERRUPTED, 1)
+    assert [e for e in fixture.effects if e[0] is Action.TYPE] == [(Action.TYPE, "a")]
+    assert not fixture.stop.is_set()
+
+
+def test_target_change_after_review_is_refused(coordinator):
+    fixture = coordinated(coordinator)
+
+    def move_target(review, index, expires):
+        if index == 2:
+            fixture.target = replace(fixture.target, bounds=(5, 5, 9, 9))
+        return True
+
+    assert fixture.task.run(Goal("x"), move_target) == Result(Outcome.FAILED, 1)
+    assert fixture.effects == [(Action.LAUNCH, "")]

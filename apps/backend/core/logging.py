@@ -15,6 +15,7 @@ _APPLICATION = {
     "step_verified",
     "task_completed",
     "task_cancelled",
+    "task_interrupted",
     "task_expired",
     "task_failed",
     "browser_request_blocked",

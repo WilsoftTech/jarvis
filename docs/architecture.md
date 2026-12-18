@@ -99,7 +99,7 @@ Each read uses a separate child process with a private stdin/stdout pipe. The se
 
 ## Real-time coordination
 
-`realtime/engine.py` holds per-source queues, one pending action slot and an epoch counter on a single event loop. `realtime/sources.py` adapts the existing perception worker and fixture speech recognition. `realtime/resources.py` reads Windows process counters. Interruption runs cancel hooks and cancels tracked tasks, which kill their child processes. Only `scripts/bench_realtime.py` uses the engine today. See [Phase 10](phases/phase-10.md) and [ADR 012](decisions/ADR-012.md).
+`realtime/engine.py` holds per-source queues, one pending action slot and an epoch counter on a single event loop. `realtime/sources.py` adapts the existing perception worker and fixture speech recognition. `realtime/resources.py` reads Windows process counters. Interruption runs cancel hooks and cancels tracked tasks, which kill their child processes. `realtime/coordinator.py` hosts the engine on a private loop thread for synchronous callers. The supervised agent panel and `scripts/bench_realtime.py` use it. See [Phase 10](phases/phase-10.md) and [ADR 012](decisions/ADR-012.md).
 
 ## Refreshing the lock
 

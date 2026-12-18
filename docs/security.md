@@ -36,7 +36,7 @@ Cancel, close or timeout invalidates pending reads and terminates the current wo
 
 ## Real-time coordination
 
-The engine adds no capture, microphone, model or action authority. Callers bring their own approved sources and dispatch functions. A proposal needs a fresh observation from the current epoch and is consumed once. Interruption is not the emergency stop. It cancels queued and pending work but cannot recall a dispatch already running, which stays under the gate's deadline and stop latch. Observation payloads are hidden from object representations, and the one engine log event carries no content. The resource sampler reads only memory and CPU counters.
+The engine adds no capture, microphone, model or action authority. Callers bring their own approved sources and dispatch functions. A proposal needs a fresh observation from the current epoch and is consumed once. Interruption is not the emergency stop. It cancels queued and pending work and aborts a running gate dispatch between effects. Delivered effects remain. In the supervised agent it ends the task without latching the stop. Every step still needs its own approval, and the target is resolved again and compared with the review before dispatch. Observation payloads are hidden from object representations, and the one engine log event carries no content. The resource sampler reads only memory and CPU counters.
 
 ## Phase 03 control boundary
 

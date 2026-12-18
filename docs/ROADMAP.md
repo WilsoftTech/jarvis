@@ -15,7 +15,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [07 · Voice intelligence](phases/phase-07.md) | 100% complete | Single-turn wake, commands, reviewed local dictation, mute and interruption. Recognition tested with generated audio. Physical microphone testing remains open. |
 | [08 · Desktop application](phases/phase-08.md) | 100% complete | Tauri floating assistant, tray handlers, approval and denial, local Qwen response, stop and exit. Development build only. |
 | [09 · Visual overlays](phases/phase-09.md) | 100% complete | Click-through native control highlights with a drawn pointer, live resize tracking, hotkey advance and dismissal at both DPI modes, and the panel tour. One display only. Multi-display alignment remains open. |
-| [10 · Real-time multimodal engine](phases/phase-10.md) | 100% complete | Bounded freshness queues and epoch interruption. Live concurrent display reads, synthesized speech recognition and local Qwen with latency and resource measurements. Stale answers discarded, an in-flight generation cancelled and a pending action blocked. Not yet wired to the desktop, voice or control panels. |
+| [10 · Real-time multimodal engine](phases/phase-10.md) | 100% complete | Bounded freshness queues and epoch interruption. Live concurrent display reads, synthesized speech recognition and local Qwen with latency and resource measurements. Stale answers discarded, an in-flight generation cancelled and a pending action blocked, held across repeated runs. Supervised agent dispatches through the engine, and interruption stopped live typing between characters without latching the stop. Continuous window observation and voice actions deliberately excluded. |
 
 ## Engineering objectives
 

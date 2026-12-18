@@ -10,6 +10,7 @@ import asyncio
 import json
 import os
 from datetime import datetime
+from statistics import median
 from time import monotonic, perf_counter
 
 from apps.backend.realtime.engine import Discarded, Engine, Limit, Source
@@ -47,7 +48,7 @@ async def baseline(model: bool) -> dict:
     return {key: round(1000 * sum(v) / len(v), 1) for key, v in timings.items()}
 
 
-async def run(seconds: float, model: bool, reasoning_age: float) -> None:
+async def run(seconds: float, model: bool, reasoning_age: float) -> dict:
     engine = Engine({Source.REASONING: Limit(2, reasoning_age)})
     recorded: list[object] = []
     thinking = asyncio.Event()
@@ -86,7 +87,9 @@ async def run(seconds: float, model: bool, reasoning_age: float) -> None:
                     continue
                 try:
                     proposal = engine.propose(("note", answer.sequence), basis)
-                    await engine.dispatch(proposal, lambda p=proposal: recorded.append(p.payload))
+                    await engine.dispatch(
+                        proposal, lambda _abort, p=proposal: recorded.append(p.payload)
+                    )
                 except (Discarded, RuntimeError):
                     continue
 
@@ -110,38 +113,65 @@ async def run(seconds: float, model: bool, reasoning_age: float) -> None:
         before = len(recorded)
         quiet_ms = round(1000 * await engine.interrupt(), 1)
         try:
-            await engine.dispatch(held, lambda: recorded.append("held"))
+            await engine.dispatch(held, lambda _abort: recorded.append("held"))
             held_blocked = False
         except Discarded:
             held_blocked = True
         late = engine.observe(Source.REASONING, "late", epoch=engine.epoch - 1)
         await asyncio.sleep(0.3)
-        print(
-            json.dumps(
-                {
-                    "load_s": round(load, 1),
-                    "model": model,
-                    "model_mib": await model_memory() if model else None,
-                    "reasoning_cancelled_in_flight": in_flight,
-                    "children_at_interrupt": children,
-                    "children_after_interrupt": len(descendants(os.getpid())),
-                    "interrupt_to_quiet_ms": quiet_ms,
-                    "pending_action_blocked": held_blocked,
-                    "pending_action_cancelled_by_interrupt": (
-                        engine.stats[Source.ACTION].interrupted - cancelled_before == 1
-                    ),
-                    "late_result_dropped": late is None,
-                    "actions_recorded": before,
-                    "actions_after_interrupt": len(recorded) - before,
-                    "resources": sampler.summary(),
-                    "streams": engine.report(),
-                }
+        report = {
+            "load_s": round(load, 1),
+            "model": model,
+            "model_mib": await model_memory() if model else None,
+            "reasoning_cancelled_in_flight": in_flight,
+            "children_at_interrupt": children,
+            "children_after_interrupt": len(descendants(os.getpid())),
+            "interrupt_to_quiet_ms": quiet_ms,
+            "pending_action_blocked": held_blocked,
+            "pending_action_cancelled_by_interrupt": (
+                engine.stats[Source.ACTION].interrupted - cancelled_before == 1
             ),
-            flush=True,
-        )
+            "late_result_dropped": late is None,
+            "actions_recorded": before,
+            "actions_after_interrupt": len(recorded) - before,
+            "resources": sampler.summary(),
+            "streams": engine.report(),
+        }
+        print(json.dumps(report), flush=True)
+        return report
     finally:
         monitor.cancel()
         await asyncio.gather(monitor, return_exceptions=True)
+
+
+def summarize(reports: list[dict]) -> dict:
+    """Median, minimum and maximum of key measures, plus whether every run held its checks."""
+    measures = {
+        "interrupt_to_quiet_ms": lambda r: r["interrupt_to_quiet_ms"],
+        "peak_working_set_mib": lambda r: r["resources"]["peak_working_set_mib"],
+        "observed_cpu_s": lambda r: r["resources"]["observed_cpu_s"],
+        **{
+            f"{source}_{key}": (lambda r, s=source, k=key: r["streams"][s].get(k))
+            for source in ("screen", "audio", "reasoning", "action")
+            for key in ("p50_ms", "p95_ms")
+        },
+        "reasoning_stale": lambda r: r["streams"]["reasoning"]["stale"],
+        "reasoning_published": lambda r: r["streams"]["reasoning"]["published"],
+    }
+    summary = {}
+    for name, read in measures.items():
+        values = [v for v in map(read, reports) if v is not None]
+        if values:
+            summary[name] = {"median": median(values), "min": min(values), "max": max(values)}
+    checks = (
+        "pending_action_blocked",
+        "pending_action_cancelled_by_interrupt",
+        "late_result_dropped",
+    )
+    held = all(r[c] for r in reports for c in checks) and all(
+        r["children_after_interrupt"] == 0 and r["actions_after_interrupt"] == 0 for r in reports
+    )
+    return {"runs": len(reports), "all_interrupt_checks_held": held, "summary": summary}
 
 
 async def model_memory() -> int:
@@ -167,6 +197,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seconds", type=float, default=20.0)
     parser.add_argument("--model", action="store_true")
+    parser.add_argument("--runs", type=int, default=1, help="Repeat and report medians")
     parser.add_argument(
         "--reasoning-age",
         type=float,
@@ -176,4 +207,11 @@ if __name__ == "__main__":
     options = parser.parse_args()
     if not 5 <= options.seconds <= 120:
         raise SystemExit("Choose 5–120 seconds")
-    asyncio.run(run(options.seconds, options.model, options.reasoning_age))
+    if not 1 <= options.runs <= 10:
+        raise SystemExit("Choose 1–10 runs")
+    reports = [
+        asyncio.run(run(options.seconds, options.model, options.reasoning_age))
+        for _ in range(options.runs)
+    ]
+    if options.runs > 1:
+        print(json.dumps(summarize(reports)), flush=True)

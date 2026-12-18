@@ -90,7 +90,14 @@ class Gate(ApprovalGate):
             self._pending = Review(action, target, self._clock() + 30, text)
             return self._pending
 
-    def approve_once(self, review: Review, *, task_deadline: float | None = None) -> None:
+    def approve_once(
+        self,
+        review: Review,
+        *,
+        task_deadline: float | None = None,
+        abort: Event | None = None,
+    ) -> None:
+        """Dispatch once. abort ends this dispatch only. The stop latch ends all work."""
         with self._lock:
             if type(review) is not Review:
                 raise Denied
@@ -100,7 +107,11 @@ class Gate(ApprovalGate):
                 deadline = min(deadline, task_deadline)
 
             def check() -> None:
-                if self._stop.is_set() or self._clock() >= deadline:
+                if (
+                    self._stop.is_set()
+                    or (abort is not None and abort.is_set())
+                    or self._clock() >= deadline
+                ):
                     raise Denied
 
             check()

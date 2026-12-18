@@ -13,7 +13,8 @@ The first command prints a five-step sample without opening a window or requesti
 
 1. Enter 1–64 printable ASCII characters of synthetic text. Choose whether to toggle the checkbox and scroll down and back up. **Dry run** previews this plan without opening a pad.
 2. **Start supervised task** freezes the goal. Review the fresh launch, text insertion and each optional action separately. Return to the agent if the pad takes focus. Avoid interacting with the pad during execution.
-3. **Decline / STOP**, Ctrl+Alt+F8 or closing the panel stops further work. Inspect the pad for partial changes and close it separately to discard them. Restart the agent for another task.
+3. **Interrupt step** or Esc ends the current task without locking the agent. A review is released, and typing stops before the next character. Inspect and close the pad, then start a new task. See [Phase 10](phase-10.md).
+4. **Decline / STOP**, Ctrl+Alt+F8 or closing the panel stops further work for the session. Inspect the pad for partial changes and close it separately to discard them. Restart the agent for another task.
 
 ## Execution limits and evidence
 

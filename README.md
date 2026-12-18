@@ -23,7 +23,7 @@ Use the installed Python minor version for the bootstrap. Setup syncs from uv.lo
 
 Phases 01–10 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
 
-Measure concurrent screen, audio, reasoning and action streams with bounded queues and interruption. No microphone, window capture or control is used. Add `--extra backend` and `--model` to include local Qwen.
+Measure concurrent screen, audio, reasoning and action streams with bounded queues and interruption. No microphone, window capture or control is used. Add `--extra backend` and `--model` to include local Qwen, and `--runs 3` for medians. The supervised agent dispatches through the engine. Its **Interrupt step** button and Esc end a task without the emergency lock.
 
 ```powershell
 uv run --locked python -B -m scripts.bench_realtime --seconds 20

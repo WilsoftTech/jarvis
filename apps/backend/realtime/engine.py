@@ -7,6 +7,7 @@ from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from enum import StrEnum
 from statistics import quantiles
+from threading import Event
 from time import monotonic
 from typing import Any
 
@@ -124,6 +125,7 @@ class Engine:
         self._signals = {source: asyncio.Event() for source in self._queues}
         self._pending: dict[int, Proposal] = {}
         self._tasks: set[asyncio.Task] = set()
+        self._dispatching: dict[asyncio.Future, Event] = {}
         self._hooks: list[Callable[[], None]] = []
         self.stats = {source: Stats() for source in Source}
         self.interruptions: list[float] = []
@@ -218,9 +220,15 @@ class Engine:
         task.add_done_callback(self._tasks.discard)
         return task
 
-    def on_interrupt(self, hook: Callable[[], None]) -> None:
-        """Register a synchronous cancellation, such as ApprovalGate.cancel."""
+    def on_interrupt(self, hook: Callable[[], None]) -> Callable[[], None]:
+        """Register a synchronous cancellation, such as ApprovalGate.cancel. Returns removal."""
         self._hooks.append(hook)
+
+        def remove() -> None:
+            if hook in self._hooks:
+                self._hooks.remove(hook)
+
+        return remove
 
     def propose(self, payload: object, basis: Observation) -> Proposal:
         """Hold one action proposal. The basis must still be fresh."""
@@ -252,13 +260,26 @@ class Engine:
             self.stats[Source.ACTION].stale += 1
             raise Discarded
 
-    async def dispatch(self, proposal: Proposal, perform: Callable[[], object]) -> object:
-        """Run one blocking dispatch after final checks. A started dispatch cannot be recalled."""
+    async def dispatch(self, proposal: Proposal, perform: Callable[[Event], object]) -> object:
+        """Run one blocking dispatch after final checks.
+
+        perform receives an abort event that interruption sets. It must check the event
+        between effects. Effects already delivered cannot be recalled.
+        """
         self._claim(proposal)
         stats = self.stats[Source.ACTION]
         stats.delivered += 1
         stats.latency.append(self._clock() - proposal.basis.captured)
-        return await asyncio.to_thread(perform)
+        abort = Event()
+        work = asyncio.ensure_future(asyncio.to_thread(perform, abort))
+        self._dispatching[work] = abort
+        work.add_done_callback(self._settled)
+        return await asyncio.shield(work)
+
+    def _settled(self, work: asyncio.Future) -> None:
+        self._dispatching.pop(work, None)
+        if not work.cancelled():
+            work.exception()  # Retrieved here when the awaiting caller was cancelled.
 
     async def interrupt(self, *, grace: float = 5.0) -> float:
         """Advance the epoch, drop queued and pending work and wait for workers to stop."""
@@ -269,13 +290,18 @@ class Engine:
             queue.clear()
         self.stats[Source.ACTION].interrupted += len(self._pending)
         self._pending.clear()
-        for hook in self._hooks:
+        # Abort running dispatches first. A hook such as ApprovalGate.cancel may wait for
+        # the lock that a running dispatch holds until it notices the abort.
+        for abort in self._dispatching.values():
+            abort.set()
+        for hook in list(self._hooks):
             hook()
         tasks = list(self._tasks)
         for task in tasks:
             task.cancel()
-        if tasks:
-            _, running = await asyncio.wait(tasks, timeout=grace)
+        waiting = tasks + list(self._dispatching)
+        if waiting:
+            _, running = await asyncio.wait(waiting, timeout=grace)
             if running:
                 raise RuntimeError("Workers did not stop")
         elapsed = self._clock() - started
@@ -288,6 +314,7 @@ class Engine:
             "epoch": self.epoch,
             "pending_actions": len(self._pending),
             "active_workers": len(self._tasks),
+            "active_dispatches": len(self._dispatching),
             "interrupt_ms": [round(value * 1000, 1) for value in self.interruptions],
             **{source.value: self.stats[source].summary() for source in Source},
         }

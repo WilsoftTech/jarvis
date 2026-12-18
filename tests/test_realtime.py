@@ -101,7 +101,7 @@ def test_interrupt_cancels_workers_queues_and_pending_actions():
         assert cleaned == [True] and hooks == ["gate"] and engine.epoch == 1
         effects = []
         with pytest.raises(Discarded):
-            await engine.dispatch(held, lambda: effects.append(1))
+            await engine.dispatch(held, lambda _: effects.append(1))
         assert not effects
         late = engine.observe(Source.REASONING, "late", captured=heard.captured, epoch=heard.epoch)
         assert late is None
@@ -146,18 +146,18 @@ def test_dispatch_rechecks_proposal_and_basis_age_and_single_use():
             engine.propose("two", screen)
         clock.now += 1.6  # basis older than the screen limit
         with pytest.raises(Discarded):
-            await engine.dispatch(first, lambda: effects.append(1))
+            await engine.dispatch(first, lambda _: effects.append(1))
         screen = engine.observe(Source.SCREEN, "layout")
         second = engine.propose("two", screen)
         clock.now += 1.0
-        assert await engine.dispatch(second, lambda: effects.append(2) or "done") == "done"
+        assert await engine.dispatch(second, lambda _: effects.append(2) or "done") == "done"
         with pytest.raises(Discarded):
-            await engine.dispatch(second, lambda: effects.append(3))
+            await engine.dispatch(second, lambda _: effects.append(3))
         engine.observe(Source.SCREEN, "x")
         third = engine.propose("three", engine.latest(Source.SCREEN))
         engine.withdraw(third)
         with pytest.raises(Discarded):
-            await engine.dispatch(third, lambda: effects.append(4))
+            await engine.dispatch(third, lambda _: effects.append(4))
         assert effects == [2]
         assert engine.stats[Source.ACTION].stale == 1
 
@@ -171,7 +171,7 @@ def test_proposal_expires_even_with_long_lived_basis():
         proposal = engine.propose("note", basis)
         clock.now += 0.6
         with pytest.raises(Discarded):
-            await engine.dispatch(proposal, lambda: None)
+            await engine.dispatch(proposal, lambda _: None)
 
     run(test())
 
@@ -301,3 +301,69 @@ def test_resource_sampler_reads_own_process():
     sampler = Sampler()
     sampler.sample()
     assert sampler.summary()["peak_working_set_mib"] > 0
+
+
+def test_interrupt_aborts_a_running_dispatch_and_waits_for_it():
+    async def test():
+        engine = Engine()
+        started = threading.Event()
+        steps = []
+
+        def perform(abort):
+            started.set()
+            for index in range(200):
+                if abort.wait(0.01):
+                    raise Denied
+                steps.append(index)
+
+        removed = engine.on_interrupt(lambda: steps.append("hook"))
+        removed()
+        proposal = engine.propose("type", engine.observe(Source.SCREEN, "pad"))
+        running = asyncio.create_task(engine.dispatch(proposal, perform))
+        await asyncio.to_thread(started.wait, 1)
+        await asyncio.sleep(0.05)
+        await engine.interrupt()
+        assert engine.report()["active_dispatches"] == 0
+        with pytest.raises(Denied):
+            await running
+        assert "hook" not in steps and 0 < len(steps) < 200
+
+    run(test())
+
+
+def test_coordinator_serves_threads_and_interrupts_from_another_thread():
+    from apps.backend.realtime.coordinator import Coordinator
+
+    coordinator = Coordinator()
+    try:
+        hooks = []
+        remove = coordinator.watch(lambda: hooks.append(1))
+        basis = coordinator.observe(Source.SCREEN, "pad")
+        assert coordinator.dispatch(coordinator.propose("a", basis), lambda _: "ok") == "ok"
+        started = threading.Event()
+        outcome = []
+
+        def perform(abort):
+            started.set()
+            if abort.wait(2):
+                raise Denied
+            return "finished"
+
+        def worker():
+            proposal = coordinator.propose("b", coordinator.observe(Source.SCREEN, "pad"))
+            try:
+                outcome.append(coordinator.dispatch(proposal, perform))
+            except Denied:
+                outcome.append("aborted")
+
+        thread = threading.Thread(target=worker)
+        thread.start()
+        assert started.wait(2)
+        coordinator.interrupt().result(2)
+        thread.join(2)
+        assert outcome == ["aborted"] and hooks == [1] and coordinator.epoch == 1
+        remove()
+        coordinator.interrupt().result(2)
+        assert hooks == [1]
+    finally:
+        coordinator.close()
