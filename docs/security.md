@@ -32,9 +32,13 @@ Cancel, close or timeout invalidates pending reads and terminates the current wo
 
 ## Phase 03 control boundary
 
-Only the interactive panel can request actions in the shipped application. Each confirmation covers a fixed launch or one action on the current child, with the exact text, window, control, rectangle and maximization state. Reviews expire after 30 seconds and are consumed before dispatch. Messages address native pad controls directly. Pointer movement checks the visible hit target and mouse buttons. The stop latch blocks later work even if a dialog remains open.
+Only the interactive control and supervised agent panels can request actions in the shipped application. Each confirmation covers a fixed launch or one action on the current child, with the exact text, window, control, rectangle and maximization state. Reviews expire after 30 seconds and are consumed before dispatch. Messages address native pad controls directly. Pointer movement checks the visible hit target and mouse buttons. The stop latch blocks later work even if a dialog remains open.
 
 The operator, interpreter, local code and Windows session are trusted. These Python interfaces cannot contain arbitrary local code. Windows checks and effects are separate calls. A concurrent change can race the final check. Avoid interacting with the pad or mouse during dispatch. A stop cannot reverse a launch, movement or delivered message. Keep secrets out of the panel, confirmation dialog and disposable editor. See [remaining limitations](phases/phase-03.md).
+
+## Supervised agent
+
+The planner accepts only a printable practice note and two boolean options. It cannot import an external plan or adopt an existing window. Starting a task grants no action permission. Every approval binds one live review. Tasks expire after 90 seconds including review time. A failed post-action read may be retried once against the same target. No dispatch is retried. Decline, close or emergency stop prevents further work. Previously delivered effects may remain. The terminal receives allowlisted event names with time and severity. Note text and target identifiers remain visible in the local review UI and are excluded from audit events.
 
 ## Mandatory invariants across all 15 phases
 

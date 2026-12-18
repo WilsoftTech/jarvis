@@ -1,6 +1,7 @@
 """Win32 adapter restricted to the lifetime of one child process."""
 
 import ctypes as ct
+import logging
 import os
 import subprocess
 import sys
@@ -226,7 +227,19 @@ class WindowsPad:
             raise Denied
         check()
         _message(hwnd, command, arg, delta)
-        after = _message(hwnd, query)
+        check()
+        if self.resolve(action) != target:
+            raise Denied
+        try:
+            after = _message(hwnd, query)
+        except Denied:
+            # Only the read may be repeated. Never resend a character, click or scroll.
+            check()
+            if self.resolve(action) != target:
+                raise Denied from None
+            logging.getLogger("jarvis").info("control_verification_retry")
+            check()
+            after = _message(hwnd, query)
         expected = 1 - before if action is Action.CLICK else before + (delta or 1)
         if after != expected:
             raise Denied

@@ -19,9 +19,18 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
-## Phase 04 · Visual intelligence
+## Phase 05 · Autonomous agent
 
-Phases 01–04 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
+Phases 01–05 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
+
+```powershell
+uv run --locked python -m apps.backend.agent --dry-run
+uv run --locked python -m apps.backend.agent
+```
+
+The first command prints a sample plan. The second opens the [supervised agent](docs/phases/phase-05.md). Close the Phase 03 controller first so Ctrl+Alt+F8 is available. Use a synthetic note and preview the plan. Each step requires your approval. Only a new disposable practice pad is supported.
+
+## Phase 04 · Visual intelligence
 
 Run `uv run --locked python -m apps.backend.perception`, select a safe window as described below and choose **Locate once (pixels + controls)**. Switch back within five seconds. This reads the entire window in memory and reports unique, visually supported control bounds. It cannot click a match. See [visual intelligence](docs/phases/phase-04.md).
 

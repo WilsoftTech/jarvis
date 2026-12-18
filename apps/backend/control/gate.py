@@ -75,12 +75,14 @@ class Gate:
         with self._lock:
             self._pending = None
 
-    def approve_once(self, review: Review) -> None:
+    def approve_once(self, review: Review, *, task_deadline: float | None = None) -> None:
         with self._lock:
             if self._pending is None or self._pending is not review:
                 raise Denied
             self._pending = None
             deadline = self._clock() + 6
+            if task_deadline is not None:
+                deadline = min(deadline, task_deadline)
 
             def check() -> None:
                 if self._stop.is_set() or self._clock() >= deadline:

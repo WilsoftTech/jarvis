@@ -37,9 +37,13 @@ The [control panel](docs/phases/phase-03.md) runs separately from the picker, in
 
 The [visual locator](docs/phases/phase-04.md) combines a stable accessibility layout with edge evidence from one approved window render. It reports unambiguous control roles and bounds in physical desktop pixels. [ADR 006](docs/decisions/ADR-006.md) describes the inference limits and coordinate mapping.
 
+## Phase 05 supervised agent
+
+The [agent](docs/phases/phase-05.md) translates an operator's practice goal into a bounded sequence of typed actions. Each step uses the Phase 03 gate and native result checks. The planner has no model, picker or API input. [ADR 007](docs/decisions/ADR-007.md) describes recovery and approval boundaries.
+
 ## Planned boundaries and flow
 
-The [15-phase roadmap](docs/ROADMAP.md) separates observation (02), authorized control (03) and visual interpretation (04). The future agent (05) may dispatch actions only through the policy gate. The diagram shows the target design. The current picker cannot execute actions.
+The [15-phase roadmap](docs/ROADMAP.md) separates observation (02), authorized control (03) and visual interpretation (04). The supervised agent (05) dispatches actions through the policy gate. The diagram shows the target design. The current picker cannot execute actions.
 
 ```mermaid
 flowchart TD

@@ -1,8 +1,8 @@
 # JARVIS engineering roadmap
 
-**15 phases · 4 implementations complete · Phase 05 is next**
+**15 phases · 5 implementations complete · Phase 06 is next**
 
-Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately. Phases 05–15 remain planned.
+Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately. Phases 06–15 remain planned.
 
 | Phase | Implementation | Verification scope |
 |---|---|---|
@@ -10,6 +10,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [02 · Computer perception](phases/phase-02-perception.md) | 100% complete | One physical display and simulated layouts. Physical multi-display acceptance remains open. |
 | [03 · Computer control](phases/phase-03.md) | 100% complete | Bundled practice pad only. Emergency message tested synthetically. |
 | [04 · Visual intelligence](phases/phase-04.md) | 100% complete | Local control localization and ambiguity rejection on synthetic Windows forms |
+| [05 · Autonomous agent](phases/phase-05.md) | 100% complete | Supervised practice tasks, bounded execution and read-only recovery after an injected verification failure |
 
 ## Engineering objectives
 

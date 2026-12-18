@@ -29,6 +29,10 @@ flowchart LR
   Provider --> Ollama[Trusted local Ollama]
   Filter --> Console[Console]
   Panel[Local control panel] --> Gate[One-time approval]
+  Goal[Operator practice goal] --> Plan[Deterministic planner]
+  Plan --> Preview[Dry run]
+  Plan --> Task[Single-use task worker]
+  Task --> Gate
   Stop[Independent hotkey listener] --> Gate
   Gate --> Win32[Windows adapter]
   Win32 --> Pad[Disposable practice process]
@@ -41,6 +45,10 @@ The [control panel](phases/phase-03.md) has its own process and no backend clien
 The [Phase 01 matrix](phases/phase-01.md) and [ADR 003](decisions/ADR-003.md) supersede earlier pip instructions. uv resolves one project. The default development environment includes pytest and Ruff. The runtime uses Pydantic, pydantic-settings and python-dotenv. Raw dotenv bindings preserve parse errors and duplicates before interpolation. Recheck the parser when upgrading. SQLite, asyncio and JSON logging use Python's standard library.
 
 The optional backend extra adds FastAPI, Uvicorn and HTTPX. The status endpoint retains the earlier local inference milestone value `phase: 2`. It does not report perception readiness. The public service identifier stays jarvis. Ollama and model weights are external and optional. Desktop work will use React, TypeScript and Tauri 2 in Phase 08, followed by overlays in Phase 09.
+
+## Supervised task execution
+
+`agent/task.py` builds an immutable sequence from a validated note and two options. The command-line dry run exits before Windows imports. The [interactive agent](phases/phase-05.md) uses a worker thread and queues a separate review for each step. The panel signals only the current review. The gate enforces the earlier of its own deadline and the task deadline, including within typing. The Windows adapter can repeat one failed observation after checking identity again. A mismatch or uncertain dispatch ends the task. See [ADR 007](decisions/ADR-007.md).
 
 ## Standalone Windows perception
 

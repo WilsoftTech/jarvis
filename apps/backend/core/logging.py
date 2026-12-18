@@ -8,6 +8,15 @@ _APPLICATION = {
     "application_shutdown",
     "request_failed",
     "foundation_checked",
+    "control_verification_retry",
+    "task_started",
+    "step_proposed",
+    "step_approved",
+    "step_verified",
+    "task_completed",
+    "task_cancelled",
+    "task_expired",
+    "task_failed",
 }
 _LEVELS = {10: "DEBUG", 20: "INFO", 30: "WARNING", 40: "ERROR", 50: "CRITICAL"}
 _SERVER = {
