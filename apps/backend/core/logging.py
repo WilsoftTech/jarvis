@@ -28,6 +28,19 @@ _APPLICATION = {
     "tool_applied",
     "connector_called",
     "connector_request_refused",
+    "automation_started",
+    "automation_stopped",
+    "automation_paused",
+    "automation_resumed",
+    "automation_job_added",
+    "automation_job_cancelled",
+    "automation_grant_revoked",
+    "automation_grant_restored",
+    "automation_runs_interrupted",
+    "automation_run_done",
+    "automation_run_failed",
+    "automation_run_denied",
+    "automation_run_cancelled",
 }
 _LEVELS = {10: "DEBUG", 20: "INFO", 30: "WARNING", 40: "ERROR", 50: "CRITICAL"}
 _SERVER = {

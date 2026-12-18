@@ -19,9 +19,21 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
-## Phase 12 · Professional tools
+## Phase 13 · Proactive automation
 
-Phases 01–12 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
+Phases 01–13 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
+
+Schedule reminders and read-only workspace search counts once, at an interval, daily or when a file changes. Each job needs you to type APPLY, and jobs run only while `run` is active in your terminal. Pause, quiet hours, cancel and revoke stop them. A job runs at most once per occurrence, even across restarts. Jobs live in ignored data/automation.sqlite3.
+
+```powershell
+uv run --locked python -B -m apps.backend.automation add "Stand up" --notify "Stretch and drink water" --every 60
+uv run --locked python -B -m apps.backend.automation quiet 22:00 07:00
+uv run --locked python -B -m apps.backend.automation run
+```
+
+See [triggers, controls and checks](docs/phases/phase-13.md).
+
+## Phase 12 · Professional tools
 
 Work on Excel, Word, PDF and code files inside one folder you choose. Every change shows a review and needs you to type APPLY. Each change can be undone. Approved MCP connectors listed in data/connectors.json can be called, and workspace files are sent only to tools you approved for that. PDF text needs the `documents` extra.
 

@@ -1,8 +1,8 @@
 # JARVIS engineering roadmap
 
-**15 phases · 12 implementations complete · Phase 13 is next**
+**15 phases · 13 implementations complete · Phase 14 is next**
 
-Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately. Phases 13–15 remain planned.
+Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately. Phases 14 and 15 remain planned.
 
 | Phase | Implementation | Verification scope |
 |---|---|---|
@@ -18,6 +18,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [10 · Real-time multimodal engine](phases/phase-10.md) | 100% complete | Bounded freshness queues and epoch interruption. Live concurrent display reads, synthesized speech recognition and local Qwen with latency and resource measurements. Stale answers discarded, an in-flight generation cancelled and a pending action blocked, held across repeated runs. Supervised agent dispatches through the engine, and interruption stopped live typing between characters without latching the stop. Continuous window observation and voice actions deliberately excluded. |
 | [11 · Memory system](phases/phase-11.md) | 100% complete | Opt-in preferences and task history retrieved after a process restart, owner and scope isolation, and removal of full-text and vector entries with their source, including from the raw file. Full-text and semantic retrieval with the approved local embedding model evaluated on synthetic queries, raising paraphrase recall at rank one from 0.17 to 0.83. Panel task history not checked by hand. |
 | [12 · Professional tools](phases/phase-12.md) | 100% complete | Reversible Excel, Word, PDF, code and file tasks on fixtures, read-only Git, and denial of out-of-scope paths, unapproved or stale edits and unapproved connector transfers to a fixture MCP server. Edited Office fixtures opened in Microsoft Excel and Word. Operator driven only. No live third-party connector tested. |
+| [13 · Proactive automation](phases/phase-13.md) | 100% complete | Approved reminders and read-only workspace checks on once, interval, daily and file-change triggers. Separate runner processes ran a once job exactly once across a restart and refused a second runner. A crash-interrupted claim was not repeated. Global and per-job pause, quiet hours, cancellation and revoked permission held jobs, and one real Windows toast was accepted. Runs only while the terminal runner is active. Toast visibility not checked by a person. |
 
 ## Engineering objectives
 

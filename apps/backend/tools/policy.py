@@ -40,6 +40,7 @@ class Operation(StrEnum):
     DELETE = "Delete file"
     UNDO = "Undo change"
     CALL = "Call connector tool"
+    SCHEDULE = "Allow background job"
 
 
 @dataclass(frozen=True)

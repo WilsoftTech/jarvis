@@ -109,6 +109,10 @@ Each read uses a separate child process with a private stdin/stdout pipe. The se
 
 `tools/policy.py` extends the single-use approval gate with bindings rebuilt from fresh state before dispatch. `tools/workspace.py` confines paths to one folder and journals reversible changes. `tools/office.py` reads and edits Excel and Word packages in memory. `tools/pdf.py` runs pypdf in a worker process. `tools/coding.py` searches, edits and runs read-only Git. `tools/connectors.py` is a stdio MCP client limited to the operator's registry. `tools/__main__.py` is the operator CLI. See [Phase 12](phases/phase-12.md) and [ADR 014](decisions/ADR-014.md).
 
+## Proactive automation
+
+`automation/schedule.py` computes due times and quiet windows without I/O. `automation/actions.py` validates the allowlisted actions, computes grant digests and runs the read-only work. `automation/store.py` keeps jobs and run claims in data/automation.sqlite3. `automation/runner.py` holds the instance lock, claims due occurrences and rechecks controls before dispatch. `automation/notify.py` shows toasts through `toast.ps1` or prints to the console. `automation/__main__.py` is the operator CLI. `scripts/test_automation.py` checks restart, pause, quiet hours, cancellation and revocation across processes. See [Phase 13](phases/phase-13.md) and [ADR 015](decisions/ADR-015.md).
+
 ## Refreshing the lock
 
 After approving changes to pyproject.toml, run `uv lock` and review the versions, package sources and hashes in uv.lock. Avoid an unrelated upgrade. The lock covers optional packages even when absent from the environment. Keep uv.lock with pyproject.toml in version control. Hashes protect consistency with the reviewed lock and cannot establish publisher trust on their own.

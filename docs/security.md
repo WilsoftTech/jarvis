@@ -76,6 +76,10 @@ The trusted embedded UI can propose one question and decide its current review. 
 
 The worker receives the question on stdin. Dismissal, cancellation, emergency stop and exit close the pipe. Old replies cannot update a later turn. Emergency stop stays latched for this desktop instance until exit. It cannot recall a question already sent to Ollama or stop a separately launched panel. No transcript database is created. Windows and WebView2 may retain profile data and the host creates an empty per-user instance lock.
 
+## Background automation
+
+Scheduled jobs can only show reminders or count search matches in an approved workspace. They cannot write files, control the desktop, call connectors or contact the model. Adding a job or restoring its permission needs an interactive terminal review. Each run rechecks a digest of the approved job, the workspace path, pause, quiet hours, stop and cancellation, and any mismatch is denied. Runs are claimed before dispatch and never repeated after a crash. Only the operator can start the runner, which holds an instance lock and registers nothing at startup. The database holds reminder text and search queries in plain form. Logs and run history do not. Local programs that can write the data folder remain trusted not to delete jobs. Toasts may be visible to anyone near the screen.
+
 ## Mandatory invariants across all 15 phases
 
 The [roadmap](ROADMAP.md) places consent checks before screen capture in Phase 02 and authorization and emergency cancellation before computer control in Phase 03. Apply them to every later action channel. Phase 14 evaluates enforcement and reliability before the Phase 15 release.
