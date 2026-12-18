@@ -103,7 +103,7 @@ Each read uses a separate child process with a private stdin/stdout pipe. The se
 
 ## Local memory
 
-`memory/store.py` keeps opt-in records in data/memory.sqlite3 with owner, scope, origin, expiry and version. Triggers maintain an FTS5 index and remove it and any vectors when a record is deleted. `MemoryView` binds reads and deletes to one owner and a fixed set of scopes. `memory/__main__.py` is the operator CLI. The agent panel writes task history only when its box is ticked. `scripts/test_memory.py` checks restart, isolation and deletion across processes, and `scripts/eval_memory.py` measures retrieval. See [Phase 11](phases/phase-11.md) and [ADR 013](decisions/ADR-013.md).
+`memory/store.py` keeps opt-in records in data/memory.sqlite3 with owner, scope, origin, expiry and version. Triggers maintain an FTS5 index and remove it and any vectors when a record is deleted. `MemoryView` binds reads and deletes to one owner and a fixed set of scopes. `memory/embedding.py` embeds text with the digest-pinned local model through Ollama in the backend extra. `memory/__main__.py` is the operator CLI. The agent panel writes task history only when its box is ticked. `scripts/test_memory.py` checks restart, isolation and deletion across processes, and `scripts/eval_memory.py` measures retrieval. See [Phase 11](phases/phase-11.md) and [ADR 013](decisions/ADR-013.md).
 
 ## Refreshing the lock
 

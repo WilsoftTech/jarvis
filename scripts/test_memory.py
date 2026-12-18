@@ -5,7 +5,10 @@ uv run --locked python -B -m scripts.test_memory
 Stage one saves approved preferences and task history, then exits. Stage two is a restart:
 it retrieves the facts, checks scope and owner isolation, forgets records and verifies that
 their lexical and vector entries are gone and the raw file no longer contains them. The
-vector index uses a fixture embedder because no live embedding model is approved.
+vector index uses a fixture embedder by default. `--live` uses the pinned local model and
+needs the backend extra and a running Ollama.
+
+uv run --locked --extra backend python -B -m scripts.test_memory --live
 """
 
 import argparse
@@ -35,7 +38,15 @@ class FixtureEmbedder:
         return vectors
 
 
+LIVE = False
+SEMANTIC_QUERY = {False: "chai", True: "which beverage do I enjoy"}
+
+
 def open_store(path: Path, owner: str = "operator") -> MemoryStore:
+    if LIVE:
+        from apps.backend.memory.embedding import OllamaEmbedder
+
+        return MemoryStore(path, owner=owner, embedder=OllamaEmbedder())
     return MemoryStore(path, owner=owner, embedder=FixtureEmbedder())
 
 
@@ -64,9 +75,9 @@ def verify(path: Path, ids: dict) -> dict:
     checks["lexical retrieval after restart"] = [
         hit.record.id for hit in preferences.search("what tea do I drink")
     ][:1] == [ids["tea"]]
-    semantic = preferences.search("chai")
+    semantic = preferences.search(SEMANTIC_QUERY[LIVE])
     checks["semantic retrieval after restart"] = bool(semantic) and (
-        semantic[0].record.id == ids["tea"] and semantic[0].method == "semantic"
+        semantic[0].record.id == ids["tea"] and semantic[0].method in ("semantic", "hybrid")
     )
     checks["provenance kept"] = (
         preferences.get(ids["tea"]).origin is Origin.OPERATOR
@@ -101,7 +112,10 @@ def main() -> int:
     parser.add_argument("--stage", choices=("write", "verify"))
     parser.add_argument("--database", type=Path)
     parser.add_argument("--ids")
+    parser.add_argument("--live", action="store_true", help="Use the pinned embedding model")
     options = parser.parse_args()
+    global LIVE
+    LIVE = options.live
     if options.stage == "write":
         print(json.dumps(write(options.database)))
         return 0
@@ -112,6 +126,8 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="jarvis-memory-") as folder:
         database = Path(folder) / "memory.sqlite3"
         command = [sys.executable, "-B", "-m", "scripts.test_memory", "--database", str(database)]
+        if LIVE:
+            command.append("--live")
         first = subprocess.run(
             [*command, "--stage", "write"], capture_output=True, text=True, check=True
         )

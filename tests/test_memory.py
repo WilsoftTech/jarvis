@@ -228,7 +228,7 @@ def test_query_syntax_is_literal(tmp_path):
     view = store.view(Scope.PREFERENCE)
     for query in ('"unbalanced', "NEAR(a b)", "star*", "text:quotes", "a OR AND NOT", "^-:()"):
         view.search(query)
-    assert view.search("?!") == []
+    assert view.search("?!") == [] and view.search("what is my") == []
     assert [hit.record.id for hit in view.search('"quotes" AND')] == [saved.id]
 
 
@@ -352,7 +352,7 @@ def test_task_history_excludes_the_operator_note():
 
 
 def test_cli_remembers_searches_lists_and_forgets(tmp_path, capsys):
-    database = ["--database", str(tmp_path / "cli.sqlite3")]
+    database = ["--database", str(tmp_path / "cli.sqlite3"), "--no-semantic"]
     assert run([*database, "remember", "Answer in British English", "--days", "30"]) == 0
     assert "Remembered #1" in capsys.readouterr().out
     assert run([*database, "search", "english", "--scope", "preference"]) == 0
@@ -376,3 +376,27 @@ def test_cli_remembers_searches_lists_and_forgets(tmp_path, capsys):
     assert "No saved records." in capsys.readouterr().out
     with pytest.raises(SystemExit):
         run([*database, "list", "--scope", "secrets"])
+
+
+def test_cli_semantic_search_backfills_and_index_command(tmp_path, capsys, monkeypatch):
+    from apps.backend.memory import __main__ as cli
+
+    database = ["--database", str(tmp_path / "cli.sqlite3")]
+    assert run([*database, "--no-semantic", "remember", "Latte without sugar"]) == 0
+    assert run([*database, "--no-semantic", "index"]) == 1
+    concepts = Concepts()
+    monkeypatch.setattr(cli, "embedder", lambda disabled: None if disabled else concepts)
+    capsys.readouterr()
+    # Saved without a vector, then indexed by the next semantic search.
+    assert run([*database, "search", "espresso"]) == 0
+    output = capsys.readouterr().out
+    assert "Latte without sugar" in output and output.rstrip().endswith("| semantic")
+    assert run([*database, "remember", "Night theme"]) == 0
+    assert run([*database, "index"]) == 0
+    assert "Indexed 0 records." in capsys.readouterr().out
+    concepts.fail = True
+    assert run([*database, "--no-semantic", "remember", "Dawn alarms"]) == 0
+    assert run([*database, "index"]) == 1
+    assert run([*database, "search", "theme"]) == 0
+    output = capsys.readouterr().out
+    assert "Night theme" in output and output.rstrip().endswith("| lexical")

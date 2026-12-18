@@ -32,7 +32,8 @@ MAX_DIMS = 4096
 MAX_RETENTION_DAYS = 3650
 CANDIDATES = 50
 RRF_K = 60
-SIMILARITY_FLOOR = 0.5
+# Chosen from scripts/eval_memory.py with the pinned embedding model. See Phase 11.
+SIMILARITY_FLOOR = 0.45
 DAY = 86_400
 log = logging.getLogger("jarvis")
 
@@ -65,6 +66,8 @@ class EmbeddingUnavailable(Exception):
 
 
 class Embedder(Protocol):
+    """Embeds stored text. An optional `embed_query(query)` embeds search queries."""
+
     model: str
 
     def embed(self, texts: Sequence[str]) -> list[Sequence[float]]: ...
@@ -100,6 +103,12 @@ _SECRET = re.compile(
 _CARD = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")
 _LONG_TOKEN = re.compile(r"\S{32,}")
 _WORD = re.compile(r"\w+")
+# Question words and pronouns match almost every record and only add noise to full-text.
+STOPWORDS = frozenset(
+    "a an and are as at be by can could did do does for from how i in is it me my of on or "  # noqa: SIM905
+    "our should so that the to was we were what when where which who why will with would "
+    "you your".split()
+)
 
 _SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS memory_meta (
@@ -153,7 +162,8 @@ def validate_text(text: object) -> str:
 def query_terms(query: object) -> list[str]:
     if type(query) is not str or not 1 <= len(query) <= MAX_QUERY or not query.isprintable():
         raise MemoryRejected(f"Enter a query of 1 to {MAX_QUERY} printable characters")
-    terms = list(dict.fromkeys(_WORD.findall(query.lower())))
+    words = _WORD.findall(query.lower())
+    terms = [word for word in dict.fromkeys(words) if word not in STOPWORDS]
     return terms[:MAX_TERMS]
 
 
@@ -262,6 +272,17 @@ class MemoryStore:
             raise EmbeddingUnavailable
         first = _vector(vectors[0])
         return [first, *(_vector(item, len(first)) for item in vectors[1:])]
+
+    def _embed_query(self, query: str) -> array:
+        method = getattr(self.embedder, "embed_query", None)
+        if method is None:
+            return self._embed([query])[0]
+        try:
+            return _vector(method(query))
+        except EmbeddingUnavailable:
+            raise
+        except Exception:  # noqa: BLE001 - an embedder is an untrusted adapter
+            raise EmbeddingUnavailable from None
 
     def remember(
         self,
@@ -452,7 +473,7 @@ class MemoryView:
 
     def _semantic(self, query: str) -> list[tuple[Record, float]]:
         store = self._store
-        (target,) = store._embed([query])
+        target = store._embed_query(query)
         clause, params = self._filter()
         with store._session() as connection:
             rows = connection.execute(
@@ -465,7 +486,7 @@ class MemoryView:
         for row in rows:
             vector = array("f")
             vector.frombytes(row[8])
-            similarity = sum(a * b for a, b in zip(target, vector, strict=True))
+            similarity = math.sumprod(target, vector)
             # Every vector has some similarity. Only close ones count as matches.
             if similarity >= store.similarity_floor:
                 scored.append((_record(row[:8]), similarity))

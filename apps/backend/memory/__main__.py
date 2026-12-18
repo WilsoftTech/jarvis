@@ -9,6 +9,8 @@ from ..core.logging import configure_logging
 from . import DEFAULT_DATABASE
 from .store import (
     MAX_RESULTS,
+    Embedder,
+    EmbeddingUnavailable,
     MemoryRejected,
     MemoryStore,
     MemoryUnavailable,
@@ -45,6 +47,11 @@ def parser() -> argparse.ArgumentParser:
         description="Store, search and delete opt-in local memory.",
     )
     root.add_argument("--database", type=Path, default=DEFAULT_DATABASE, help=argparse.SUPPRESS)
+    root.add_argument(
+        "--no-semantic",
+        action="store_true",
+        help="Use only the full-text index. No text is sent to the local embedding model",
+    )
     commands = root.add_subparsers(dest="command", required=True)
 
     remember = commands.add_parser(
@@ -68,14 +75,26 @@ def parser() -> argparse.ArgumentParser:
     target.add_argument("--all", type=_scope_choice, metavar="SCOPE")
 
     commands.add_parser("purge", help="Delete expired records now")
+    commands.add_parser("index", help="Add missing vectors with the local embedding model")
     return root
+
+
+def embedder(disabled: bool) -> Embedder | None:
+    """The pinned local model when the backend extra is installed, else full-text only."""
+    if disabled:
+        return None
+    try:
+        from .embedding import OllamaEmbedder
+    except ImportError:
+        return None
+    return OllamaEmbedder()
 
 
 def run(arguments: list[str] | None = None) -> int:
     options = parser().parse_args(arguments)
     configure_logging("WARNING")
     try:
-        store = MemoryStore(options.database)
+        store = MemoryStore(options.database, embedder=embedder(options.no_semantic))
         scopes = getattr(options, "scope", None) or list(Scope)
         if options.command == "remember":
             record = store.remember(
@@ -89,6 +108,12 @@ def run(arguments: list[str] | None = None) -> int:
             records = store.view(*scopes).list()
             print("\n".join(describe(record) for record in records) or "No saved records.")
         elif options.command == "search":
+            if store.embedder is not None:
+                try:
+                    # Records saved while the model was unavailable, or by the agent panel.
+                    store.index_missing()
+                except EmbeddingUnavailable:
+                    pass
             hits = store.view(*scopes).search(options.query, options.k)
             print(
                 "\n".join(f"{describe(hit.record)} | {hit.method}" for hit in hits)
@@ -103,6 +128,16 @@ def run(arguments: list[str] | None = None) -> int:
             else:
                 print(f"No record #{options.id}.")
                 return 1
+        elif options.command == "index":
+            if store.embedder is None:
+                print("Semantic indexing is off or needs the backend extra.", file=sys.stderr)
+                return 1
+            try:
+                count = store.index_missing(1000)
+            except EmbeddingUnavailable:
+                print("The local embedding model is unavailable.", file=sys.stderr)
+                return 1
+            print(f"Indexed {count} records.")
         else:
             print(f"Deleted {store.purge_expired()} expired records.")
     except MemoryRejected as exc:

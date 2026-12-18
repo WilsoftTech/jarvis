@@ -23,12 +23,14 @@ Use the installed Python minor version for the bootstrap. Setup syncs from uv.lo
 
 Phases 01–11 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
 
-Save preferences you approve, search them later and forget them with their index entries. Memory stays in ignored data/memory.sqlite3. Text that looks like a credential is refused. The supervised agent panel can also save a task outcome, without the note text, when you tick its history box.
+Save preferences you approve, search them later by words or meaning, and forget them with their index entries. Memory stays in ignored data/memory.sqlite3. Text that looks like a credential is refused. The supervised agent panel can also save a task outcome, without the note text, when you tick its history box.
+
+Search by meaning uses the backend extra and the digest-pinned `qwen3-embedding:0.6b` model in local Ollama. Obtain permission before running `ollama pull qwen3-embedding:0.6b` on another machine. Without it, or with `--no-semantic`, search uses full-text only.
 
 ```powershell
-uv run --locked python -B -m apps.backend.memory remember "Use metric units for weather"
-uv run --locked python -B -m apps.backend.memory search "which units"
-uv run --locked python -B -m apps.backend.memory forget 1
+uv run --locked --extra backend python -B -m apps.backend.memory remember "Use metric units for weather"
+uv run --locked --extra backend python -B -m apps.backend.memory search "what temperature scale should you use"
+uv run --locked --extra backend python -B -m apps.backend.memory forget 1
 ```
 
 See [memory scope, evaluation and checks](docs/phases/phase-11.md).
