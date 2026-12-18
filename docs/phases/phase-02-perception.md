@@ -1,5 +1,7 @@
 # Phase 02 · Computer perception
 
+**Implementation · 100% complete** for the one-window picker. Physical multi-display verification remains open.
+
 This is the second phase of the [15-phase roadmap](../ROADMAP.md). The [earlier Phase 02](phase-02.md) records local text inference. Neither the old API phase field nor the inference benchmark measures perception readiness.
 
 ## Try it
@@ -13,7 +15,7 @@ Use an interactive Windows desktop with the project's Python environment, Tkinte
 1. The picker lists display origins, physical pixel dimensions and the primary display. Launching it does not read window contents.
 2. Click **Select in 5s**. Switch to a harmless test window and keep it active until selection finishes. The timer precedes worker startup. Allow a few additional seconds for Windows.
 3. Return to the picker and verify the process, PID, window handle, bounds and intersecting display numbers. No title or control text is requested. Select again if uncertain.
-4. Choose **Inspect controls once** or **Preview pixels once**. Immediately switch back to the same window and leave it active and stationary. Return to the picker to see the result. A retry requires a fresh selection.
+4. Choose **Inspect controls once**, **Preview pixels once** or the [Phase 04 visual read](phase-04.md). Immediately switch back to the same window and leave it active and stationary. Return to the picker to see the result. A retry requires a fresh selection.
 5. **Cancel / clear**, Esc while the picker has focus, or closing the picker revokes the selection, cancels pending work and clears the local view. The selection and result each expire after 30 seconds. Approval close to expiry can time out during the second countdown.
 
 ## Scope

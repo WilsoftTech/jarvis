@@ -52,6 +52,7 @@ class FixtureWorker:
             "displays": {"displays": DISPLAYS},
             "controls": {"controls": []},
             "preview": {"preview": "synthetic"},
+            "visual": {"visual": []},
         }[request["action"]]
 
     def cancel(self):
@@ -78,7 +79,7 @@ def select(picker):
     assert picker.session.poll()["target"] == WINDOW
 
 
-@pytest.mark.parametrize("action", ["preview", "controls"])
+@pytest.mark.parametrize("action", ["preview", "controls", "visual"])
 def test_one_request_per_selection(picker, action):
     session = picker.session
     session.schedule("displays")
@@ -121,10 +122,11 @@ def test_revoke_before_read(picker):
 
 
 @pytest.mark.parametrize("stop", ["timeout", "revoke"])
-def test_stop_worker_and_discard_late_result(picker, stop):
+@pytest.mark.parametrize("action", ["preview", "visual"])
+def test_stop_worker_and_discard_late_result(picker, stop, action):
     select(picker)
     picker.waiting = True
-    picker.session.schedule("preview")
+    picker.session.schedule(action)
     picker.now += SELECT_SECONDS
     assert picker.session.poll() is None
     worker = picker.calls[-1]

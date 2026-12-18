@@ -54,9 +54,13 @@ flowchart LR
     Worker --> Window[PrintWindow preview]
     UIA --> View[Temporary local view]
     Window --> View
+    Worker --> Combined[Explicit visual read]
+    Combined --> Evidence[Stable controls and edge counts]
+    Evidence --> Locate[Python ambiguity checks]
+    Locate --> View
 ```
 
-Each read uses a separate child process with a private stdin/stdout pipe. The session serializes operations, rechecks the selected target and drops late results on revocation. The picker and worker are separate from the API, SQLite, model provider and any future action executor. See [ADR 004](decisions/ADR-004.md).
+Each read uses a separate child process with a private stdin/stdout pipe. The session serializes operations, rechecks the selected target and drops late results on revocation. The picker and worker are separate from the API, SQLite, model provider and control panel. The visual read returns counts and control metadata to `perception/visual.py`. Preview and controls-only reads remain independent. See [ADR 004](decisions/ADR-004.md) and [ADR 006](decisions/ADR-006.md).
 
 ## Refreshing the lock
 

@@ -33,9 +33,13 @@ The [standalone picker](docs/phases/phase-02-perception.md) detects display geom
 
 The [control panel](docs/phases/phase-03.md) runs separately from the picker, inference and HTTP service. Its authorization gate binds one human decision to one operation on the bundled practice pad. An independent hotkey listener can interrupt pending work. [ADR 005](docs/decisions/ADR-005.md) explains why the first adapter has a single allowed application.
 
+## Phase 04 visual intelligence
+
+The [visual locator](docs/phases/phase-04.md) combines a stable accessibility layout with edge evidence from one approved window render. It reports unambiguous control roles and bounds in physical desktop pixels. [ADR 006](docs/decisions/ADR-006.md) describes the inference limits and coordinate mapping.
+
 ## Planned boundaries and flow
 
-The [15-phase roadmap](docs/ROADMAP.md) separates observation (02), authorized control (03) and visual interpretation (04). The future agent (05) may dispatch actions only through the policy gate. The diagram shows the target design. The current picker does not execute actions or interpret images.
+The [15-phase roadmap](docs/ROADMAP.md) separates observation (02), authorized control (03) and visual interpretation (04). The future agent (05) may dispatch actions only through the policy gate. The diagram shows the target design. The current picker cannot execute actions.
 
 ```mermaid
 flowchart TD

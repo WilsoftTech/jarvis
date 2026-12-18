@@ -26,6 +26,10 @@ The local operator authorizes one read through the [picker](phases/phase-02-perc
 
 Cancel, close or timeout invalidates pending reads and terminates the current worker. Cancellation cannot undo a completed native read. A window may change content without changing identity. UI Automation filtering does not mask pixels in the separate preview. Other local software may see the preview. Temporary data is released without a guarantee of secure memory erasure. The operator and local programs are trusted. The worker protocol is internal, not a security boundary against arbitrary local code. Do not expose it to model output or remote callers.
 
+## Visual analysis
+
+**Locate once** requires its own selection and authorizes both accessibility and a whole-window render. Even filtered or password areas may be present in the in-memory bitmap. Use only safe windows. The worker returns control metadata and contrast counts without a preview, text or pixel arrays. Layout changes and exhausted traversal budgets invalidate the read. Providers may misrepresent controls and rendered content can change during sampling. Locations are untrusted observations and never confer permission to act.
+
 ## Phase 03 control boundary
 
 Only the interactive panel can request actions in the shipped application. Each confirmation covers a fixed launch or one action on the current child, with the exact text, window, control, rectangle and maximization state. Reviews expire after 30 seconds and are consumed before dispatch. Messages address native pad controls directly. Pointer movement checks the visible hit target and mouse buttons. The stop latch blocks later work even if a dialog remains open.

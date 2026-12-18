@@ -1,10 +1,24 @@
 # Opt-in integration check. Only the synthetic form created here can be selected.
+param([switch]$DpiAware)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class FixtureButton {
+    [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, [Out] int[] rect);
+    public static int[] Physical(IntPtr hwnd) {
+        var old = SetThreadDpiAwarenessContext(new IntPtr(-4));
+        if (old == IntPtr.Zero) throw new InvalidOperationException();
+        try {
+            int[] rect = new int[4];
+            if (!GetWindowRect(hwnd, rect)) throw new InvalidOperationException();
+            return new int[]{ rect[0], rect[1], rect[2]-rect[0], rect[3]-rect[1] };
+        } finally { SetThreadDpiAwarenessContext(old); }
+    }
+    [DllImport("user32.dll")]
+    public static extern bool MoveWindow(IntPtr hwnd, int x, int y, int w, int h, bool repaint);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)]
     public static extern IntPtr CreateWindowEx(int ex, string type, string title, int style,
         int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
@@ -43,6 +57,7 @@ function Invoke-FixtureRead($action, $target) {
     }
 }
 
+if ($DpiAware) { $null = [FixtureButton]::SetThreadDpiAwarenessContext([IntPtr](-4)) }
 $form = [System.Windows.Forms.Form]::new()
 try {
     $form.Text = 'JARVIS test only - closes automatically'
@@ -65,6 +80,51 @@ try {
     if ($summary.controls.native -notcontains 'Button') { throw 'Missing accessible button' }
     if (($summary | ConvertTo-Json) -match 'Synthetic button') { throw 'Control text escaped' }
     Write-Host 'Control role verified without button text'
+    Push-Location (Join-Path $PSScriptRoot '..')
+    try {
+        foreach ($scale in 1.0,1.25,1.5,2.0) {
+            $width = [int](128*$scale)
+            $height = [int](32*$scale)
+            if (-not [FixtureButton]::MoveWindow($button,20,20,$width,$height,$true)) {
+                throw 'Fixture resize failed'
+            }
+            [System.Windows.Forms.Application]::DoEvents()
+            $expected = [FixtureButton]::Physical($button)
+            $scan = Invoke-FixtureRead 'visual' $selected.target
+            if ($scan.preview -or ($scan | ConvertTo-Json -Depth 5) -match 'Synthetic button') {
+                throw 'Unexpected visual payload'
+            }
+            $scan | ConvertTo-Json -Depth 5 -Compress | .\.venv\Scripts\python.exe -B -c @'
+import json, sys
+from apps.backend.perception.visual import locate
+scan = json.load(sys.stdin)
+found = locate(scan['visual'],scan['edges'])
+if len(found)!=1 or found[0].role!='Button':
+    raise SystemExit('Unexpected fixture location')
+box = found[0]
+if (box.x,box.y,box.width,box.height)!=tuple(map(int,sys.argv[1:])):
+    raise SystemExit('Incorrect physical bounds')
+print('Physical pixels',box.width,box.height)
+'@ @expected
+            if ($LASTEXITCODE) { throw 'Visual location failed' }
+            Write-Host "Button verified at fixture scale $scale"
+        }
+        $null = [FixtureButton]::MoveWindow($button,20,20,130,30,$true)
+        $other = [FixtureButton]::CreateWindowEx(0, 'BUTTON', 'Second', 0x50000000,
+            20, 110, 130, 30, $form.Handle, [IntPtr]::Zero, [IntPtr]::Zero, [IntPtr]::Zero)
+        if ($other -eq [IntPtr]::Zero) { throw 'Second button creation failed' }
+        [System.Windows.Forms.Application]::DoEvents()
+        $duplicate = Invoke-FixtureRead 'visual' $selected.target
+        $duplicate | ConvertTo-Json -Depth 5 -Compress | .\.venv\Scripts\python.exe -B -c @'
+import json, sys
+from apps.backend.perception.visual import locate
+scan = json.load(sys.stdin)
+if len(scan['visual'])!=2 or locate(scan['visual'],scan['edges']):
+    raise SystemExit('Ambiguous fixture should have no match')
+'@
+        if ($LASTEXITCODE) { throw 'Ambiguity check failed' }
+        Write-Host 'Ambiguous pair refused'
+    } finally { Pop-Location }
     $stale = $selected.target.PSObject.Copy()
     $stale.width += 1
     $rejected = $false

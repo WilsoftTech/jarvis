@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from .session import Session, monitors
+from .visual import locate
 
 
 def geometry(rect):
@@ -35,16 +36,21 @@ class Picker:
         ).pack(anchor="w", pady=6)
         actions = ttk.Frame(body)
         actions.pack(fill="x")
+        actions.columnconfigure((0, 1), weight=1)
         self.buttons = {}
         for key, title in [
             ("select", "Select in 5s"),
             ("controls", "Inspect controls once"),
             ("preview", "Preview pixels once"),
+            ("visual", "Locate once (pixels + controls)"),
         ]:
             button = ttk.Button(actions, text=title, command=lambda k=key: self.begin(k))
-            button.pack(side="left", padx=2)
+            row, column = divmod(len(self.buttons), 2)
+            button.grid(row=row, column=column, sticky="ew", padx=2, pady=2)
             self.buttons[key] = button
-        ttk.Button(actions, text="Cancel / clear", command=self.clear).pack(side="right")
+        ttk.Button(actions, text="Cancel / clear", command=self.clear).grid(
+            row=2, columnspan=2, sticky="ew", padx=2, pady=2
+        )
         self.status = tk.StringVar()
         ttk.Label(body, textvariable=self.status, wraplength=535).pack(anchor="w", pady=10)
         self.content = ttk.Frame(body)
@@ -117,10 +123,22 @@ class Picker:
             self.status.set(
                 f"{target['app']}  ·  PID {target['owner']}  ·  Window {target['handle']}\n"
                 f"{geometry(target)}  ·  Display {ids}\n"
-                "Approve controls or a window preview within 30s. Switch back within 5s."
+                "Choose one read within 30s. Locate reads pixels and controls. Switch back within 5s."
             )
             for button in self.buttons.values():
                 button.configure(state="normal")
+        elif "visual" in result:
+            matches = locate(result["visual"], result["edges"])
+            self.status.set(
+                "Unique matches in desktop pixels. Ambiguous and weak matches omitted."
+                if matches
+                else "No unambiguous visual matches. No target selected."
+            )
+            for box in matches:
+                ttk.Label(
+                    self.content,
+                    text=f"{box.role}   {box.width} × {box.height} at ({box.x}, {box.y})",
+                ).pack(anchor="w")
         elif "preview" in result:
             self.image = tk.PhotoImage(data=result["preview"], format="png")
             ttk.Label(self.content, image=self.image).pack()

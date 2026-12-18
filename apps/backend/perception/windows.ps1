@@ -3,13 +3,25 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try {
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing, WindowsBase, UIAutomationClient, UIAutomationTypes
-    Add-Type -TypeDefinition @'
+    Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class WindowInfo {
     [StructLayout(LayoutKind.Sequential)]
     public struct Rect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] static extern IntPtr GetWindowDpiAwarenessContext(IntPtr hwnd);
+    public static Rect RenderBounds(IntPtr hwnd) {
+        IntPtr old = SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(hwnd));
+        if (old == IntPtr.Zero) throw new InvalidOperationException();
+        try {
+            Rect bounds;
+            if (!GetWindowRect(hwnd, out bounds)) throw new InvalidOperationException();
+            return bounds;
+        } finally {
+            if (SetThreadDpiAwarenessContext(old) == IntPtr.Zero) throw new InvalidOperationException();
+        }
+    }
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect bounds);
@@ -32,6 +44,32 @@ public static class WindowInfo {
         }
     }
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags);
+
+    // Count strong transitions along each proposed side without exporting pixels.
+    public static int[] Edges(System.Drawing.Bitmap image, int x, int y, int w, int h) {
+        var hits = new int[4];
+        if (w < 12 || h < 12 || x < 2 || y < 2 ||
+            x+w+2 > image.Width || y+h+2 > image.Height) return hits;
+        for (int side=0; side<4; side++) {
+            bool vertical = side < 2;
+            for (int i=1; i<=7; i++) {
+                int px = x + (vertical ? (side==0 ? 0 : w-1) : i*w/8);
+                int py = y + (vertical ? i*h/8 : (side==2 ? 0 : h-1));
+                int sign = side%2==0 ? 1 : -1;
+                int dx = vertical ? sign : 0, dy = vertical ? 0 : sign;
+                var outside = image.GetPixel(px-2*dx, py-2*dy);
+                for (int d=0; d<=2; d++) {
+                    var inside = image.GetPixel(px+d*dx, py+d*dy);
+                    if (Math.Max(Math.Abs(inside.R-outside.R),
+                        Math.Max(Math.Abs(inside.G-outside.G),Math.Abs(inside.B-outside.B))) >= 32) {
+                        hits[side]++;
+                        break;
+                    }
+                }
+            }
+        }
+        return hits;
+    }
 }
 '@
     if ([WindowInfo]::SetThreadDpiAwarenessContext([IntPtr](-4)) -eq [IntPtr]::Zero) { throw 'DPI' }
@@ -101,9 +139,10 @@ public static class WindowInfo {
                 $child = $walker.GetNextSibling($child)
             }
         }
+        if ($request.action -eq 'visual' -and $seen -ge 128) { throw 'Incomplete tree' }
     }
 
-    function Get-WindowPreview {
+    function Get-WindowObservation {
         if ($target.width -gt 8192 -or $target.height -gt 8192 -or
             [long]$target.width * $target.height -gt 16777216) { throw 'Image too large' }
         $bitmap = [Drawing.Bitmap]::new($target.width, $target.height, [Drawing.Imaging.PixelFormat]::Format24bppRgb)
@@ -117,6 +156,17 @@ public static class WindowInfo {
                 } finally { $graphics.ReleaseHdc($dc) }
             } finally { $graphics.Dispose() }
             Assert-ActiveTarget
+            if ($request.action -eq 'visual') {
+                $bounds = [WindowInfo]::RenderBounds($handle)
+                $sx = ($bounds.Right-$bounds.Left) / $target.width
+                $sy = ($bounds.Bottom-$bounds.Top) / $target.height
+                foreach ($item in $controls) {
+                    $hits = [WindowInfo]::Edges($bitmap, [int](($item.x-$target.x)*$sx),
+                        [int](($item.y-$target.y)*$sy), [int]($item.width*$sx), [int]($item.height*$sy))
+                    ,$hits
+                }
+                return
+            }
             $scale = [Math]::Min(1.0, [Math]::Min(720.0 / $bitmap.Width, 400.0 / $bitmap.Height))
             $preview = [Drawing.Bitmap]::new($bitmap, [Math]::Max(1,[int]($bitmap.Width*$scale)), [Math]::Max(1,[int]($bitmap.Height*$scale)))
             try {
@@ -130,7 +180,7 @@ public static class WindowInfo {
     }
 
     $request = [Console]::ReadLine() | ConvertFrom-Json
-    if ($request.action -in 'preview','controls' -and (-not $request.target -or -not $request.picker)) {
+    if ($request.action -in 'preview','controls','visual' -and (-not $request.target -or -not $request.picker)) {
         throw 'Missing selection'
     }
     switch -CaseSensitive ($request.action) {
@@ -151,7 +201,20 @@ public static class WindowInfo {
             Assert-ActiveTarget
             $target = $request.target
             $handle = [IntPtr]([long]$target.handle)
-            $result = @{ preview=Get-WindowPreview }
+            $result = @{ preview=Get-WindowObservation }
+            Assert-ActiveTarget
+        }
+        'visual' {
+            Assert-ActiveTarget
+            $target = $request.target
+            $handle = [IntPtr]([long]$target.handle)
+            $controls = @(Get-ControlSummary)
+            $edges = @(Get-WindowObservation)
+            Assert-ActiveTarget
+            $after = @(Get-ControlSummary)
+            if ((ConvertTo-Json -InputObject $controls -Compress) -cne
+                (ConvertTo-Json -InputObject $after -Compress)) { throw 'Layout changed' }
+            $result = @{ visual=$controls; edges=$edges }
             Assert-ActiveTarget
         }
         default { throw 'Unsupported operation' }

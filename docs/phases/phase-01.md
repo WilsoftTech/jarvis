@@ -1,5 +1,7 @@
 # Phase 01 · Technology baseline
 
+**Implementation · 100% complete** for the foundation stack.
+
 This is the current foundation policy. The original Phase 01 FastAPI build and [hardening review](phase-01.1.md) remain historical evidence. [ADR 003](../decisions/ADR-003.md) records the transition. The [proposed roadmap](../ROADMAP.md) includes AI provider interfaces in Core foundation. The existing local model runtime and HTTP API stay optional. Their earlier phase labels are historical.
 
 | Technology | Purpose | Phase 01 |

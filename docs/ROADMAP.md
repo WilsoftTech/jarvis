@@ -1,8 +1,17 @@
 # JARVIS engineering roadmap
 
-**15 phases · Phase 03 implemented and exercised on the bundled Windows practice pad**
+**15 phases · 4 implementations complete · Phase 05 is next**
 
-This is the planning sequence for Wilsoft Labs’ local-first Windows assistant. Each row defines a target and an acceptance check. [Phase 02 evidence](phases/phase-02-perception.md) covers one physical display and synthetic multi-display layouts. Physical multi-display testing remains pending. [Phase 03 evidence](phases/phase-03.md) covers a single approved test application. Phases 04–15 remain planned.
+Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately. Phases 05–15 remain planned.
+
+| Phase | Implementation | Verification scope |
+|---|---|---|
+| [01 · Core foundation](phases/phase-01.md) | 100% complete | Local foundation and optional provider contracts |
+| [02 · Computer perception](phases/phase-02-perception.md) | 100% complete | One physical display and simulated layouts. Physical multi-display acceptance remains open. |
+| [03 · Computer control](phases/phase-03.md) | 100% complete | Bundled practice pad only. Emergency message tested synthetically. |
+| [04 · Visual intelligence](phases/phase-04.md) | 100% complete | Local control localization and ambiguity rejection on synthetic Windows forms |
+
+## Engineering objectives
 
 | Phase | Engineering objective | Planned work | Acceptance check |
 |---|---|---|---|

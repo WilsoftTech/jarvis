@@ -88,7 +88,7 @@ class Session:
         if self.pending or self.running:
             raise RuntimeError("Operation in progress")
         request = {"action": action, "picker": os.getpid()}
-        if action in ("controls", "preview"):
+        if action in ("controls", "preview", "visual"):
             if not self.selection or self.clock() >= self.expires:
                 self.revoke()
                 raise PermissionError("Select the window again")
