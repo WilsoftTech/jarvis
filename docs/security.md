@@ -74,11 +74,15 @@ The worker uses Windows desktop speech locally. JARVIS writes no audio or transc
 
 The trusted embedded UI can propose one question and decide its current review. The Rust host validates the question and binds the decision to a single-use request ID with a 30-second expiry. The approval command takes no replacement prompt. The WebView has no shell, filesystem or general HTTP plugin. Replies are rendered as text. The executable expects a trusted development checkout and virtual environment. Never run it elevated.
 
-The worker receives the question on stdin. Dismissal, cancellation, emergency stop and exit close the pipe. Old replies cannot update a later turn. Emergency stop stays latched for this desktop instance until exit. It cannot recall a question already sent to Ollama or stop a separately launched panel. No transcript database is created. Windows and WebView2 may retain profile data and the host creates an empty per-user instance lock.
+The worker receives the question on stdin. Dismissal, cancellation, emergency stop and exit close the pipe. Old replies cannot update a later turn. Emergency stop latches the shared stop for every JARVIS process until the operator clears it, and the assistant also stops when another process latches it. It cannot recall a question already sent to Ollama or stop a separately launched panel. No transcript database is created. Windows and WebView2 may retain profile data and the host creates an empty per-user instance lock.
 
 ## Background automation
 
 Scheduled jobs can only show reminders or count search matches in an approved workspace. They cannot write files, control the desktop, call connectors or contact the model. Adding a job or restoring its permission needs an interactive terminal review. Each run rechecks a digest of the approved job, the workspace path, pause, quiet hours, stop and cancellation, and any mismatch is denied. Runs are claimed before dispatch and never repeated after a crash. Only the operator can start the runner, which holds an instance lock and registers nothing at startup. The database holds reminder text and search queries in plain form. Logs and run history do not. Local programs that can write the data folder remain trusted not to delete jobs. Toasts may be visible to anyone near the screen.
+
+## Shared emergency stop
+
+`data/emergency.stop` latches one stop for every JARVIS process in the checkout. Its presence, or a path that cannot be inspected, blocks new work. Running processes notice within 50 ms and cancel their workers. Only an interactive `clear` removes it. Closing a panel and declining a review stay local. The stop cannot recall work already handed to Ollama, an approved connector server or the audio device. Local programs with write access to the data folder can latch or clear it. Child processes started by JARVIS receive no `JARVIS` variables.
 
 ## Mandatory invariants across all 15 phases
 

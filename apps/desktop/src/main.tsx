@@ -32,7 +32,7 @@ const labels:Record<Phase,string> = {
 const guide = [
   {anchor:"header", title:"Move the assistant", hint:"Drag the JARVIS title to place the panel anywhere on your displays."},
   {anchor:"question", title:"Review before sending", hint:"Type a question below. Review shows the exact text before you approve or deny it."},
-  {anchor:"stop", title:"Stop a request", hint:"Emergency stop cancels this assistant’s request and locks it until you exit from the tray and reopen."},
+  {anchor:"stop", title:"Stop a request", hint:"Emergency stop cancels this request, stops every JARVIS window and stays on until you clear it from a terminal."},
   {anchor:"close", title:"Keep JARVIS nearby", hint:"Dismiss clears your turn and hides the panel. Click the tray icon to bring it back."},
 ] as const;
 
@@ -116,7 +116,7 @@ function Assistant(){
       {text && <article tabIndex={0}>{text}</article>}
       {phase==="ready" && <p>Ask a question on this PC. You’ll review it before it goes to Qwen.</p>}
       {phase==="failed" && <p>Review expired or local inference failed. Check the backend extra and Ollama.</p>}
-      {phase==="stopped" && <p>Requests are locked. Exit from the tray and reopen JARVIS to resume.</p>}
+      {phase==="stopped" && <p>Requests are locked. Run python -m apps.backend.emergency clear, then exit from the tray and reopen.</p>}
       {phase==="review" && <p>One question to Qwen3 1.7B on this PC. Approval expires in 30 seconds.</p>}
       {phase==="running" && <p>Waiting for Qwen3 1.7B on this PC.</p>}
       </>}

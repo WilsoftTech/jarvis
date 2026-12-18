@@ -4,6 +4,7 @@ import secrets
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, StrictBool, ValidationError
 
+from .. import emergency
 from ..inference import Answer, ModelUnavailable, Provider, validate_prompt
 
 
@@ -19,6 +20,8 @@ async def _connected_answer(request: Request, provider: Provider, question: Ques
     )
     try:
         while not generation.done():
+            if emergency.active():
+                raise HTTPException(503, "Emergency stop is active")
             if await request.is_disconnected():
                 raise HTTPException(499, "Client disconnected")
             await asyncio.wait({generation}, timeout=0.1)
@@ -57,6 +60,8 @@ def private_routes(token: str, provider: Provider) -> APIRouter:
             validate_prompt(question.prompt)
         except (ValidationError, ValueError):
             raise HTTPException(422, "Invalid prompt") from None
+        if emergency.active():
+            raise HTTPException(503, "Emergency stop is active")
         if busy.locked():
             raise HTTPException(429, "Generation busy")
         try:

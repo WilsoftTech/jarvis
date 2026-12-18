@@ -29,6 +29,8 @@ MAX_RECORDS = 10_000
 MAX_RESULTS = 20
 MAX_LIST = 200
 MAX_DIMS = 4096
+# Qwen3 embeddings keep their meaning when shortened. 512 halves the scan. See Phase 14.
+VECTOR_DIMS = 512
 MAX_RETENTION_DAYS = 3650
 CANDIDATES = 50
 RRF_K = 60
@@ -186,6 +188,12 @@ def _vector(values: Sequence[float], dims: int | None = None) -> array:
         raise EmbeddingUnavailable
     if not all(math.isfinite(value) for value in vector):
         raise EmbeddingUnavailable
+    return _shorten(vector)
+
+
+def _shorten(vector: array) -> array:
+    """Keep the leading VECTOR_DIMS values and renormalize to unit length."""
+    vector = vector[:VECTOR_DIMS]
     norm = math.sqrt(sum(value * value for value in vector))
     if norm == 0 or not math.isfinite(norm):
         raise EmbeddingUnavailable
@@ -239,7 +247,28 @@ class MemoryStore:
             connection.execute(
                 "INSERT INTO memory_lexical (memory_lexical, rank) VALUES ('secure-delete', 1)"
             )
+            self._shorten_vectors(connection)
         self.purge_expired()
+
+    @staticmethod
+    def _shorten_vectors(connection: sqlite3.Connection) -> None:
+        """Shorten vectors stored before Phase 14 in place. The model is not needed."""
+        rows = connection.execute(
+            "SELECT record_id, vector FROM memory_vector WHERE dims > ?", (VECTOR_DIMS,)
+        ).fetchall()
+        for record_id, blob in rows:
+            vector = array("f")
+            vector.frombytes(blob)
+            try:
+                short = _shorten(vector)
+            except EmbeddingUnavailable:
+                # Unusable after shortening. The record stays searchable by text.
+                connection.execute("DELETE FROM memory_vector WHERE record_id = ?", (record_id,))
+                continue
+            connection.execute(
+                "UPDATE memory_vector SET dims = ?, vector = ? WHERE record_id = ?",
+                (len(short), short.tobytes(), record_id),
+            )
 
     @contextmanager
     def _session(self) -> Iterator[sqlite3.Connection]:
@@ -475,23 +504,34 @@ class MemoryView:
         store = self._store
         target = store._embed_query(query)
         clause, params = self._filter()
+        floor = store.similarity_floor
         with store._session() as connection:
+            # Score with only IDs and vectors, then read the few records that qualify.
             rows = connection.execute(
-                f"SELECT {_COLUMNS}, v.vector FROM memory_vector v "
+                f"SELECT r.id, v.vector FROM memory_vector v "
                 f"JOIN memory_record r ON r.id = v.record_id "
                 f"WHERE v.model = ? AND v.dims = ? AND {clause}",
                 (store.embedder.model, len(target), *params),
             ).fetchall()
-        scored = []
-        for row in rows:
+            scores = {}
             vector = array("f")
-            vector.frombytes(row[8])
-            similarity = math.sumprod(target, vector)
-            # Every vector has some similarity. Only close ones count as matches.
-            if similarity >= store.similarity_floor:
-                scored.append((_record(row[:8]), similarity))
-        scored.sort(key=lambda item: (-item[1], -item[0].id))
-        return scored[:CANDIDATES]
+            for record_id, blob in rows:
+                del vector[:]
+                vector.frombytes(blob)
+                similarity = math.sumprod(target, vector)
+                # Every vector has some similarity. Only close ones count as matches.
+                if similarity >= floor:
+                    scores[record_id] = similarity
+            best = sorted(scores, key=lambda key: (-scores[key], -key))[:CANDIDATES]
+            records = {}
+            if best:
+                marks = ", ".join("?" for _ in best)
+                for row in connection.execute(
+                    f"SELECT {_COLUMNS} FROM memory_record r WHERE r.id IN ({marks}) AND {clause}",
+                    (*best, *params),
+                ):
+                    records[row[0]] = _record(row)
+        return [(records[key], scores[key]) for key in best if key in records]
 
     def search(self, query: str, k: int = 5) -> list[Hit]:
         if type(k) is not int or not 1 <= k <= MAX_RESULTS:

@@ -11,6 +11,7 @@ from pathlib import Path
 from threading import Event, Thread
 from time import monotonic
 
+from .. import emergency
 from .gate import Action, Denied, Target
 
 _user = ct.WinDLL("user32", use_last_error=True)
@@ -52,18 +53,30 @@ _peek = _api("PeekMessageW", w.BOOL, ct.POINTER(w.MSG), H, w.UINT, w.UINT, w.UIN
 
 
 class EmergencyStop:
-    """The hotkey thread never waits for the operator interface or gate lock."""
+    """The hotkey thread never waits for the operator interface or gate lock.
 
-    def __init__(self):
+    Ctrl+Alt+F8 and `emergency()` latch the shared stop for every JARVIS process. The
+    listener also ends this process's work when another process latches it.
+    """
+
+    def __init__(self, flag: Path | None = None):
         self.stopped = Event()
         self.ready = Event()
+        self.flag = flag
         self.thread = Thread(target=self._listen, daemon=True)
 
     def start(self) -> None:
+        if emergency.active(self.flag):
+            self.stopped.set()
+            raise emergency.EmergencyActive
         self.thread.start()
         if not self.ready.wait(2) or self.stopped.is_set():
             self.stopped.set()
             raise Denied
+
+    def emergency(self) -> None:
+        emergency.trigger(self.flag)
+        self.stopped.set()
 
     def _listen(self) -> None:
         try:
@@ -71,8 +84,13 @@ class EmergencyStop:
                 return
             self.ready.set()
             msg = w.MSG()
+            ticks = 0
             while not self.stopped.wait(0.01):
                 if _peek(ct.byref(msg), None, 0x0312, 0x0312, 1):  # WM_HOTKEY
+                    emergency.trigger(self.flag)
+                    return
+                ticks += 1
+                if ticks % 5 == 0 and emergency.active(self.flag):
                     return
         finally:
             self.stopped.set()

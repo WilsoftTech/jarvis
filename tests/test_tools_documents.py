@@ -141,6 +141,20 @@ def test_pdf_without_the_extra_is_reported():
         pdf.extract_text(tool_fixtures.pdf(["x"]))
 
 
+def test_pdf_worker_does_not_inherit_jarvis_settings(monkeypatch):
+    seen = {}
+
+    def capture(*args, **kwargs):
+        seen.update(kwargs["env"])
+        raise pdf.subprocess.TimeoutExpired("worker", 30)
+
+    monkeypatch.setenv("JARVIS_API_TOKEN", "synthetic-token")
+    monkeypatch.setattr(pdf.subprocess, "run", capture)
+    with pytest.raises(Unsupported):
+        pdf.extract_text(tool_fixtures.pdf(["x"]))
+    assert seen and not any(key.upper().startswith("JARVIS") for key in seen)
+
+
 def test_pdf_input_checks_and_deadline(monkeypatch):
     for data in (b"", b"PK\x03\x04", "text", b"%PDF-" + b"0" * (10 * 1024 * 1024)):
         with pytest.raises(Unsupported):

@@ -5,6 +5,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .. import emergency
 from ..core.logging import configure_logging
 from . import DEFAULT_DATABASE
 from .store import (
@@ -93,6 +94,9 @@ def embedder(disabled: bool) -> Embedder | None:
 def run(arguments: list[str] | None = None) -> int:
     options = parser().parse_args(arguments)
     configure_logging("WARNING")
+    if options.command in ("remember", "index") and emergency.active():
+        print(emergency.MESSAGE, file=sys.stderr)
+        return emergency.EXIT_STOPPED
     try:
         store = MemoryStore(options.database, embedder=embedder(options.no_semantic))
         scopes = getattr(options, "scope", None) or list(Scope)

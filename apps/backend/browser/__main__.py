@@ -5,6 +5,7 @@ import os
 import sys
 from time import monotonic
 
+from .. import emergency
 from ..control.gate import Denied
 from ..core.logging import configure_logging
 from .policy import Proposal, Step
@@ -34,6 +35,8 @@ def main() -> None:
     stop = EmergencyStop()
     try:
         stop.start()
+    except emergency.EmergencyActive:
+        raise SystemExit(emergency.MESSAGE) from None
     except Denied:
         raise SystemExit("Ctrl+Alt+F8 unavailable. Close other JARVIS panels.") from None
     try:
@@ -54,7 +57,14 @@ def main() -> None:
             stop.stopped.set()
             choice.set(False)
 
-        ttk.Button(panel, text="Decline / STOP    Ctrl+Alt+F8", command=decline).pack(fill="x")
+        def emergency_stop() -> None:
+            stop.emergency()
+            choice.set(False)
+
+        # Closing or Esc declines this panel only. The button stops every JARVIS process.
+        ttk.Button(panel, text="Decline / STOP    Ctrl+Alt+F8", command=emergency_stop).pack(
+            fill="x"
+        )
         root.protocol("WM_DELETE_WINDOW", decline)
         root.bind("<Escape>", lambda _: decline())
 
@@ -118,7 +128,10 @@ def main() -> None:
             log.info("task_failed")
             raise SystemExit("Invalid input. Use 1–48 allowed ASCII characters.") from None
         except (Denied, Error, OSError):
-            log.info("task_cancelled" if stop.stopped.is_set() else "task_failed")
+            if stop.stopped.is_set():
+                log.info("task_cancelled")
+            else:
+                log.info("task_failed")
             raise SystemExit(
                 "Stopped or unverified. Check Edge availability and review timing."
             ) from None

@@ -400,3 +400,51 @@ def test_cli_semantic_search_backfills_and_index_command(tmp_path, capsys, monke
     assert run([*database, "search", "theme"]) == 0
     output = capsys.readouterr().out
     assert "Night theme" in output and output.rstrip().endswith("| lexical")
+
+
+class Wide(Concepts):
+    """Concept vectors padded to 1024 values, as the real model returns."""
+
+    def embed(self, texts):
+        return [vector + [0.01] * (1024 - len(vector)) for vector in super().embed(texts)]
+
+
+def test_long_vectors_are_shortened_to_the_stored_width(tmp_path):
+    store = open_store(tmp_path, embedder=Wide())
+    record = prefer(store, "Use metric units")
+    with closing(sqlite3.connect(store.path)) as db:
+        (dims, blob) = db.execute(
+            "SELECT dims, vector FROM memory_vector WHERE record_id = ?", (record.id,)
+        ).fetchone()
+    assert dims == memory.VECTOR_DIMS and len(blob) == 4 * memory.VECTOR_DIMS
+    hits = store.view(Scope.PREFERENCE).search("celsius kilometres")
+    assert [hit.record.id for hit in hits] == [record.id]
+
+
+def test_vectors_stored_before_phase_14_are_shortened_in_place(tmp_path):
+    store = open_store(tmp_path, embedder=Wide())
+    kept = prefer(store, "Use metric units")
+    dropped = prefer(store, "Dark theme at night")
+    with closing(sqlite3.connect(store.path)) as db, db:
+        wide = [1.0 / math.sqrt(1024)] * 1024
+        db.execute(
+            "UPDATE memory_vector SET dims = 1024, vector = ? WHERE record_id = ?",
+            (memory.array("f", wide).tobytes(), kept.id),
+        )
+        # Leading values all zero: nothing usable remains after shortening.
+        db.execute(
+            "UPDATE memory_vector SET dims = 1024, vector = ? WHERE record_id = ?",
+            (memory.array("f", [0.0] * 512 + [1.0] * 512).tobytes(), dropped.id),
+        )
+    open_store(tmp_path, embedder=Wide())
+    with closing(sqlite3.connect(store.path)) as db:
+        rows = dict(db.execute("SELECT record_id, dims FROM memory_vector").fetchall())
+        (blob,) = db.execute(
+            "SELECT vector FROM memory_vector WHERE record_id = ?", (kept.id,)
+        ).fetchone()
+    assert rows == {kept.id: memory.VECTOR_DIMS}
+    vector = memory.array("f")
+    vector.frombytes(blob)
+    assert math.isclose(math.sumprod(vector, vector), 1.0, rel_tol=1e-5)
+    # The record without a vector is still found by text.
+    assert store.view(Scope.PREFERENCE).search("dark theme")[0].record.id == dropped.id

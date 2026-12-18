@@ -113,6 +113,10 @@ Each read uses a separate child process with a private stdin/stdout pipe. The se
 
 `automation/schedule.py` computes due times and quiet windows without I/O. `automation/actions.py` validates the allowlisted actions, computes grant digests and runs the read-only work. `automation/store.py` keeps jobs and run claims in data/automation.sqlite3. `automation/runner.py` holds the instance lock, claims due occurrences and rechecks controls before dispatch. `automation/notify.py` shows toasts through `toast.ps1` or prints to the console. `automation/__main__.py` is the operator CLI. `scripts/test_automation.py` checks restart, pause, quiet hours, cancellation and revocation across processes. See [Phase 13](phases/phase-13.md) and [ADR 015](decisions/ADR-015.md).
 
+## Shared emergency stop and budgets
+
+`emergency.py` latches, watches and clears data/emergency.stop. `SharedStop` links a process's stop event to it, and `guarded` cancels awaited work. The hotkey listener in `control/windows.py`, the tools, memory and automation CLIs, the runner, the voice and perception panels, the private HTTP route, terminal chat and the Rust shell all check it. `scripts/test_emergency.py` exercises it across processes, `scripts/bench_budgets.py` measures the agreed budgets and `tests/test_security_audit.py` audits the backend statically. See [Phase 14](phases/phase-14.md) and [ADR 016](decisions/ADR-016.md).
+
 ## Refreshing the lock
 
 After approving changes to pyproject.toml, run `uv lock` and review the versions, package sources and hashes in uv.lock. Avoid an unrelated upgrade. The lock covers optional packages even when absent from the environment. Keep uv.lock with pyproject.toml in version control. Hashes protect consistency with the reviewed lock and cannot establish publisher trust on their own.

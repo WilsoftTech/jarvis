@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from threading import Event
 
+from .. import emergency
 from ..control.gate import Denied
 from ..core.logging import configure_logging
 from ..tools.__main__ import terminal_approval
@@ -82,6 +83,7 @@ def parser() -> argparse.ArgumentParser:
     )
     root.add_argument("--database", type=Path, default=DEFAULT_DATABASE, help=argparse.SUPPRESS)
     root.add_argument("--lock", type=Path, default=DEFAULT_LOCK, help=argparse.SUPPRESS)
+    root.add_argument("--emergency", type=Path, help=argparse.SUPPRESS)
     commands = root.add_subparsers(dest="command", required=True)
 
     add = commands.add_parser("add", help="Schedule a job after you approve it")
@@ -197,6 +199,7 @@ def run(arguments: list[str] | None = None, approve=terminal_approval, notifier=
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
     gate = ToolGate()
+    store = None
     try:
         store = JobStore(options.database)
         command = options.command
@@ -254,13 +257,15 @@ def run(arguments: list[str] | None = None, approve=terminal_approval, notifier=
             chosen = notifier or (
                 ConsoleNotifier() if options.notifier == "console" else ToastNotifier()
             )
-            runner = Runner(store, chosen, stop=Event())
+            runner = Runner(store, chosen, stop=Event(), flag=options.emergency)
             if not options.once:
                 print("Running due jobs. Press Ctrl+C or run `stop` to exit.", flush=True)
             try:
                 runner.serve(options.tick, options.lock, once=options.once)
             except KeyboardInterrupt:
                 runner.stop.set()
+            if emergency.active(options.emergency):
+                raise emergency.EmergencyActive
             print("Stopped.", flush=True)
     except Declined:
         print("Declined. Nothing changed.", file=sys.stderr)
@@ -274,6 +279,9 @@ def run(arguments: list[str] | None = None, approve=terminal_approval, notifier=
     except Unsupported as exc:
         print(exc, file=sys.stderr)
         return 2
+    except emergency.EmergencyActive:
+        print(emergency.MESSAGE, file=sys.stderr)
+        return emergency.EXIT_STOPPED
     except AlreadyRunning:
         print("Another runner is already active.", file=sys.stderr)
         return 5
@@ -283,6 +291,9 @@ def run(arguments: list[str] | None = None, approve=terminal_approval, notifier=
     except OSError:
         print("The file operation failed.", file=sys.stderr)
         return 1
+    finally:
+        if store is not None:
+            store.close()
     return 0
 
 

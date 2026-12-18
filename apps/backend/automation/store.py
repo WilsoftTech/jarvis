@@ -9,12 +9,15 @@ interrupted on the next start and never repeated. Runs store outcome codes, neve
 import json
 import logging
 import sqlite3
+import threading
 import time
+import weakref
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+from typing import Self
 
 from ..tools.policy import Unsupported
 from .actions import Action, grant_digest
@@ -157,10 +160,14 @@ class JobStore:
         self.path = Path(path)
         self.app_version = app_version
         self.clock = clock
+        self._lock = threading.Lock()
+        self._db: sqlite3.Connection | None = None
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             # executescript commits on its own, so the schema is created outside _session.
             with closing(sqlite3.connect(self.path, timeout=3, isolation_level=None)) as setup:
+                # Rollback journaling with full sync keeps each claim durable before dispatch.
+                setup.execute("PRAGMA journal_mode = DELETE")
                 setup.executescript(_SCHEMA)
             with self._session(immediate=True) as connection:
                 connection.execute(
@@ -175,12 +182,34 @@ class JobStore:
         except (OSError, sqlite3.Error):
             raise AutomationUnavailable from None
 
+    def _connection(self) -> sqlite3.Connection:
+        # Caller holds the store lock. One connection per store avoids reopening the file.
+        if self._db is None:
+            db = sqlite3.connect(
+                self.path, timeout=3, isolation_level=None, check_same_thread=False
+            )
+            db.execute("PRAGMA foreign_keys = ON")
+            self._db = db
+            self._finalizer = weakref.finalize(self, db.close)
+        return self._db
+
+    def close(self) -> None:
+        with self._lock:
+            if self._db is not None:
+                self._finalizer()
+                self._db = None
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.close()
+
     @contextmanager
     def _session(self, *, immediate: bool = False) -> Iterator[sqlite3.Connection]:
-        try:
-            with closing(sqlite3.connect(self.path, timeout=3, isolation_level=None)) as db:
-                db.execute("PRAGMA foreign_keys = ON")
-                db.execute("PRAGMA journal_mode = DELETE")
+        with self._lock:
+            try:
+                db = self._connection()
                 db.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
                 try:
                     yield db
@@ -188,8 +217,12 @@ class JobStore:
                     db.execute("ROLLBACK")
                     raise
                 db.execute("COMMIT")
-        except sqlite3.Error:
-            raise AutomationUnavailable from None
+            except sqlite3.Error:
+                # A connection in an unknown state is discarded rather than reused.
+                if self._db is not None:
+                    self._finalizer()
+                    self._db = None
+                raise AutomationUnavailable from None
 
     def _now(self) -> int:
         return int(self.clock())
@@ -322,10 +355,23 @@ class JobStore:
             ).fetchone()
         return Controls(bool(paused), (start, end) if start else None, bool(stop))
 
+    def snapshot(self, job_id: int) -> tuple[Job | None, Controls]:
+        """A job and the controls read together, for the checks around each dispatch."""
+        with self._session() as db:
+            row = db.execute(f"{_JOB} WHERE id = ?", (job_id,)).fetchone()
+            paused, start, end, stop = db.execute(
+                "SELECT paused, quiet_start, quiet_end, stop_requested FROM automation_meta"
+            ).fetchone()
+        controls = Controls(bool(paused), (start, end) if start else None, bool(stop))
+        return (_job(row) if row else None), controls
+
     def set_paused(self, paused: bool) -> None:
         with self._session(immediate=True) as db:
             db.execute("UPDATE automation_meta SET paused = ?", (int(paused),))
-        log.info("automation_paused" if paused else "automation_resumed")
+        if paused:
+            log.info("automation_paused")
+        else:
+            log.info("automation_resumed")
 
     def set_quiet(self, window: tuple[str, str] | None) -> None:
         if window is not None:

@@ -1,12 +1,20 @@
 """Open a disposable Windows pad. Real pointer movement requires --move-pointer."""
 
 import argparse
+import atexit
 import ctypes as ct
+import shutil
 import subprocess
+import tempfile as _tempfile
 from ctypes import wintypes as w
+from pathlib import Path
 
 from apps.backend.control.gate import Action, Denied, Gate
 from apps.backend.control.windows import EmergencyStop, WindowsPad, _api, _message, _pid
+
+# A private shared stop. These fixtures never latch the checkout's data/emergency.stop.
+FLAG = Path(_tempfile.mkdtemp(prefix="jarvis-stop-")) / "emergency.stop"
+atexit.register(shutil.rmtree, FLAG.parent, True)
 
 
 def expect_denied(callback):
@@ -22,7 +30,7 @@ def main() -> None:
     parser.add_argument("--move-pointer", action="store_true", help="Include real pointer motion")
     options = parser.parse_args()
     ct.windll.user32.SetProcessDPIAware()
-    stop = EmergencyStop()
+    stop = EmergencyStop(FLAG)
     stop.start()
     pad = WindowsPad()
     gate = Gate(pad, stop.stopped)
@@ -62,6 +70,8 @@ def main() -> None:
                 raise RuntimeError("Could not post test hotkey")
             if not stop.stopped.wait(1):
                 raise RuntimeError("Stop failed")
+            if not FLAG.exists():
+                raise RuntimeError("The hotkey did not latch the shared stop")
 
         pad.perform = interrupt
         expect_denied(lambda: run(Action.TYPE, "Interrupted"))

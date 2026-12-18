@@ -3,6 +3,7 @@
 import asyncio
 import unicodedata
 
+from . import emergency
 from .inference import ModelUnavailable, Ollama
 
 
@@ -17,9 +18,14 @@ async def chat() -> None:
         if prompt.strip() == "/exit":
             return
         try:
-            answer = await provider.generate(
-                prompt.removeprefix("/think "), reasoning=prompt.startswith("/think ")
+            answer = await emergency.guarded(
+                provider.generate(
+                    prompt.removeprefix("/think "), reasoning=prompt.startswith("/think ")
+                )
             )
+        except emergency.EmergencyActive:
+            print(emergency.MESSAGE)
+            return
         except ModelUnavailable:
             print("Local model unavailable. Check Ollama and the approved Qwen3 model.")
         except TimeoutError:

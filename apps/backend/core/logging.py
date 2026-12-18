@@ -41,6 +41,8 @@ _APPLICATION = {
     "automation_run_failed",
     "automation_run_denied",
     "automation_run_cancelled",
+    "emergency_stop_triggered",
+    "emergency_stop_cleared",
 }
 _LEVELS = {10: "DEBUG", 20: "INFO", 30: "WARNING", 40: "ERROR", 50: "CRITICAL"}
 _SERVER = {

@@ -65,7 +65,11 @@ fn exercise(app: &AppHandle) {
             until("active", || status() == "running");
             tray_action(app, "stop");
             assert_eq!(status(), "stopped");
-            println!("Stopped during inference");
+            let flag = emergency_flag().unwrap();
+            assert!(flag.exists() && emergency_active());
+            // Clear the shared stop this check raised, as the operator would.
+            std::fs::remove_file(&flag).unwrap();
+            println!("Stopped during inference and latched the shared stop");
         }
     }
 }

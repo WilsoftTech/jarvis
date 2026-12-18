@@ -1,7 +1,11 @@
 """Opt-in Windows fixture. Authorizes only a fixed task on a disposable child."""
 
+import atexit
 import ctypes
+import shutil
 import subprocess
+import tempfile as _tempfile
+from pathlib import Path
 from unittest.mock import patch
 
 from apps.backend.agent.task import Goal, Outcome, Result, Task, plan
@@ -9,13 +13,17 @@ from apps.backend.control import windows
 from apps.backend.control.gate import Action, Denied, Review
 from apps.backend.core.logging import configure_logging
 
+# A private shared stop. These fixtures never latch the checkout's data/emergency.stop.
+FLAG = Path(_tempfile.mkdtemp(prefix="jarvis-stop-")) / "emergency.stop"
+atexit.register(shutil.rmtree, FLAG.parent, True)
+
 
 def main() -> None:
     ctypes.windll.user32.SetProcessDPIAware()
     configure_logging("INFO")
     goal = Goal("Synthetic", inspect_scroll=True)
     steps = plan(goal)
-    stop = windows.EmergencyStop()
+    stop = windows.EmergencyStop(FLAG)
     stop.start()
     pad = windows.WindowsPad()
     send = windows._message

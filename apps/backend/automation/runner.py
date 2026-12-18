@@ -15,6 +15,7 @@ from datetime import tzinfo
 from pathlib import Path
 from threading import Event
 
+from .. import emergency
 from ..tools.policy import OutOfScope, Unsupported
 from .actions import execute, fingerprint
 from .notify import Notifier, NotifyError
@@ -82,6 +83,7 @@ class Runner:
         zone: tzinfo | None = None,
         stop: Event | None = None,
         budget: int = MAX_PER_TICK,
+        flag: Path | None = None,
     ) -> None:
         self.store = store
         self.notifier = notifier
@@ -89,11 +91,15 @@ class Runner:
         self.zone = zone
         self.stop = stop if stop is not None else Event()
         self.budget = budget
+        self.flag = flag
 
     # One pass ----------------------------------------------------------------------
 
     def tick(self) -> list[tuple[int, Outcome]]:
         now = self.clock()
+        if emergency.active(self.flag):
+            self.stop.set()
+            return []
         controls = self.store.controls()
         if self.stop.is_set() or controls.stop_requested or controls.paused:
             return []
@@ -149,10 +155,10 @@ class Runner:
         return outcome
 
     def _check(self, job: Job) -> None:
-        if self.stop.is_set():
+        if self.stop.is_set() or emergency.active(self.flag):
+            self.stop.set()
             raise _Halted(Outcome.CANCELLED)
-        current = self.store.get(job.id)
-        controls = self.store.controls()
+        current, controls = self.store.snapshot(job.id)
         if (
             current is None
             or current.state not in (State.ACTIVE, State.FINISHED)
@@ -181,7 +187,7 @@ class Runner:
 
     def serve(self, tick_seconds: float, lock: Path, *, once: bool = False) -> None:
         """Hold the instance lock and run until stopped. Stale claims are never repeated."""
-        with single_instance(lock):
+        with single_instance(lock), emergency.SharedStop(self.stop, self.flag):
             self.store.request_stop(False)
             self.store.interrupt_stale()
             log.info("automation_started")

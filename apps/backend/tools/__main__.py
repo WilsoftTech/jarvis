@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+from .. import emergency
 from ..control.gate import Denied
 from ..core.config import DEFAULT_FILE
 from ..core.logging import configure_logging
@@ -38,6 +39,7 @@ def parser() -> argparse.ArgumentParser:
     )
     root.add_argument("--workspace", type=Path, help="The only folder these commands can use")
     root.add_argument("--registry", type=Path, default=DEFAULT_REGISTRY, help=argparse.SUPPRESS)
+    root.add_argument("--emergency", type=Path, default=None, help=argparse.SUPPRESS)
     commands = root.add_subparsers(dest="command", required=True)
 
     def add(name: str, help_text: str, *arguments: str) -> argparse.ArgumentParser:
@@ -89,10 +91,29 @@ def run(arguments: list[str] | None = None, approve=terminal_approval) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
     gate = ToolGate()
+    live: list[Connector] = []
+
+    def halt() -> None:
+        for connector in live:
+            connector.close()
+
+    watch = emergency.SharedStop(gate.stopped, options.emergency, on_stop=halt)
+    try:
+        watch.start()
+    except emergency.EmergencyActive:
+        print(emergency.MESSAGE, file=sys.stderr)
+        return emergency.EXIT_STOPPED
+    try:
+        return _run(options, gate, approve, live)
+    finally:
+        watch.close()
+
+
+def _run(options: argparse.Namespace, gate: ToolGate, approve, live: list) -> int:
     try:
         command = options.command
         if command in ("connectors", "mcp-tools", "mcp-call"):
-            return _connectors(options, gate, approve)
+            return _connectors(options, gate, approve, live)
         workspace = _workspace(options, gate)
         if command == "ls":
             for entry in workspace.list(options.path):
@@ -169,12 +190,18 @@ def run(arguments: list[str] | None = None, approve=terminal_approval) -> int:
         print(f"Denied: {exc}" if str(exc) else "Denied.", file=sys.stderr)
         return 3
     except Denied:
+        if gate.stopped.is_set():
+            print(emergency.MESSAGE, file=sys.stderr)
+            return emergency.EXIT_STOPPED
         print("The review expired or its target changed. Nothing changed.", file=sys.stderr)
         return 4
     except Unsupported as exc:
         print(exc, file=sys.stderr)
         return 2
     except ConnectorError as exc:
+        if gate.stopped.is_set():
+            print(emergency.MESSAGE, file=sys.stderr)
+            return emergency.EXIT_STOPPED
         print(exc, file=sys.stderr)
         return 1
     except OSError:
@@ -183,7 +210,7 @@ def run(arguments: list[str] | None = None, approve=terminal_approval) -> int:
     return 0
 
 
-def _connectors(options: argparse.Namespace, gate: ToolGate, approve) -> int:
+def _connectors(options: argparse.Namespace, gate: ToolGate, approve, live: list) -> int:
     registry = load_registry(options.registry)
     if options.command == "connectors":
         for spec in registry.values():
@@ -196,6 +223,9 @@ def _connectors(options: argparse.Namespace, gate: ToolGate, approve) -> int:
     if spec is None:
         raise OutOfScope("That connector is not approved")
     with Connector(spec, gate) as connector:
+        live.append(connector)
+        if gate.stopped.is_set():
+            raise Denied
         if options.command == "mcp-tools":
             for tool in connector.tools().values():
                 print(f"{tool.name} [{tool.receives}] {tool.description}")

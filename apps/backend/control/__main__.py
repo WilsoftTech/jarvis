@@ -4,6 +4,7 @@ import sys
 from queue import Empty, SimpleQueue
 from threading import Thread
 
+from .. import emergency
 from .gate import Action, Denied, Gate, Review
 
 
@@ -20,6 +21,8 @@ def main() -> None:
     stop = EmergencyStop()
     try:
         stop.start()
+    except emergency.EmergencyActive:
+        raise SystemExit(emergency.MESSAGE) from None
     except Denied:
         raise SystemExit("Cannot register Ctrl+Alt+F8. Control disabled.") from None
 
@@ -89,7 +92,14 @@ def main() -> None:
         def poll() -> None:
             if stop.stopped.is_set():
                 submit.configure(state="disabled")
-                status.set("Stopped. Check for partial effects. Restart to enable control.")
+                status.set(
+                    "Stopped. Check for partial effects. "
+                    + (
+                        "Clear the emergency stop, then restart."
+                        if emergency.active()
+                        else "Restart to enable control."
+                    )
+                )
                 return
             try:
                 status.set(results.get_nowait())

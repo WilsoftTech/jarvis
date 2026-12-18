@@ -49,7 +49,8 @@ class Lab:
         assert (
             self.cli("add", name, "--notify", f"{name} reminder", "--at", local_time(seconds)) == 0
         )
-        return max(job.id for job in self.store().jobs(include_closed=True))
+        with self.store() as store:
+            return max(job.id for job in store.jobs(include_closed=True))
 
     def store(self) -> JobStore:
         return JobStore(self.database)
@@ -77,7 +78,8 @@ class Lab:
         return out, process.returncode
 
     def outcomes(self, job: int) -> list[Outcome]:
-        return [run.outcome for run in self.store().runs(job)]
+        with self.store() as store:
+            return [run.outcome for run in store.runs(job)]
 
 
 def main() -> int:
@@ -112,9 +114,9 @@ def main() -> int:
         # 2. A claim cut short by a crash is marked interrupted and never dispatched.
         job = lab.add_once("Crash", 1)
         time.sleep(1.5)
-        store = lab.store()
-        current = store.get(job)
-        store.claim(current, current.next_due, None, True)
+        with lab.store() as store:
+            current = store.get(job)
+            store.claim(current, current.next_due, None, True)
         runner = lab.start()
         time.sleep(1.5)
         out, _ = lab.stop(runner)

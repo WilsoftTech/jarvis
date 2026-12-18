@@ -3,6 +3,7 @@
 import asyncio
 import sys
 
+from .. import emergency
 from .session import Session, Stage
 from .windows import SpeechError
 
@@ -54,7 +55,7 @@ async def panel() -> None:
 
     def start(ai: bool) -> None:
         nonlocal active
-        if active is not None or closing:
+        if active is not None or closing or emergency.active():
             return
         detail.set("")
         for button in (commands, model):
@@ -87,8 +88,15 @@ async def panel() -> None:
     root.bind("<Escape>", lambda _: mute())
     root.bind("<Unmap>", lambda event: mute() if event.widget is root else None)
     root.protocol("WM_DELETE_WINDOW", close)
+    stopped = False
     try:
         while not closing:
+            if not stopped and emergency.active():
+                stopped = True
+                mute()
+                for button in (commands, model, send):
+                    button.configure(state="disabled")
+                status.set("Emergency stop")
             root.update()
             if active and active.done():
                 try:
@@ -101,7 +109,9 @@ async def panel() -> None:
                     detail.set("Unavailable. Check English speech, devices or local AI setup.")
                 notify(Stage.MUTED)
                 active = None
-                for button in (commands, model):
+                if stopped:
+                    detail.set(emergency.MESSAGE)
+                for button in () if stopped else (commands, model):
                     button.configure(state="normal")
             await asyncio.sleep(0.03)
     finally:

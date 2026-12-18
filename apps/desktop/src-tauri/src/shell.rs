@@ -2,9 +2,11 @@ use crate::session::Session;
 use std::{
     io::Write,
     os::windows::process::CommandExt,
+    path::PathBuf,
     process::{ChildStdin, Command, Stdio},
     sync::Mutex,
     thread,
+    time::Duration,
 };
 use tauri::{
     menu::MenuBuilder,
@@ -14,13 +16,48 @@ use tauri::{
 
 type Shared = Mutex<Session>;
 
-fn launch(app: AppHandle, id: u32, text: &str) -> Option<ChildStdin> {
+fn checkout() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let root = exe
-        .ancestors()
-        .find(|p| p.ends_with("apps/desktop/src-tauri"))?
-        .ancestors()
-        .nth(3)?;
+    Some(
+        exe.ancestors()
+            .find(|p| p.ends_with("apps/desktop/src-tauri"))?
+            .ancestors()
+            .nth(3)?
+            .to_path_buf(),
+    )
+}
+
+// The shared emergency stop of every JARVIS process in this checkout. See apps/backend/emergency.py.
+fn emergency_flag() -> Option<PathBuf> {
+    Some(checkout()?.join("data").join("emergency.stop"))
+}
+
+// Fails closed: an unknown checkout or an entry that cannot be inspected counts as stopped.
+fn emergency_active() -> bool {
+    match emergency_flag() {
+        Some(flag) => !matches!(
+            std::fs::symlink_metadata(flag),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound
+        ),
+        None => true,
+    }
+}
+
+fn trigger_emergency() {
+    if let Some(flag) = emergency_flag() {
+        if let Some(parent) = flag.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(flag);
+    }
+}
+
+fn launch(app: AppHandle, id: u32, text: &str) -> Option<ChildStdin> {
+    let root = checkout()?;
     let python = root.join(".venv/Scripts/python.exe");
     if !root.join("apps/backend/desktop.py").is_file() {
         return None;
@@ -86,15 +123,21 @@ fn clear(state: State<Shared>) {
     state.lock().unwrap().clear();
 }
 
+// Stops this assistant only. Exit uses it so leaving never latches other processes.
+fn halt(state: State<Shared>) {
+    state.lock().unwrap().stop();
+}
+
 #[tauri::command]
 fn stop(state: State<Shared>) {
-    state.lock().unwrap().stop();
+    trigger_emergency();
+    halt(state);
 }
 
 fn tray_action(app: &AppHandle, action: &str) {
     let state = app.state::<Shared>();
     if action == "exit" {
-        stop(state);
+        halt(state);
         app.exit(0);
         return;
     }
@@ -134,6 +177,17 @@ fn builder() -> tauri::Builder<tauri::Wry> {
                 return Ok(());
             }
             app.manage(instance);
+            if emergency_active() {
+                halt(app.state::<Shared>());
+            }
+            let watcher = app.handle().clone();
+            thread::spawn(move || loop {
+                thread::sleep(Duration::from_millis(50));
+                if emergency_active() {
+                    halt(watcher.state::<Shared>());
+                    return;
+                }
+            });
             let menu = MenuBuilder::new(app)
                 .text("show", "Open JARVIS")
                 .text("hide", "Dismiss")

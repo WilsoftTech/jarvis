@@ -85,7 +85,7 @@ Offline tests cover restart retrieval and provenance, stemming, scope and owner 
 
 ## Limitations
 
-- **Scan cost.** Vector ranking scans every in-scope vector. At the 10,000-record limit it took 0.27 s, against 13 ms for full-text.
+- **Scan cost.** Vector ranking scans every in-scope vector. At the 10,000-record limit it took 0.27 s, against 13 ms for full-text. Phase 14 stores 512 of the 1,024 values, which kept fused recall unchanged and brought search to a p95 of 463 ms including query embedding. See [Phase 14](phase-14.md).
 - **Small evaluation.** The facts and queries are synthetic and few. The similarity ranges of correct and unrelated results overlap, so an unrelated record can appear for a question with no saved answer.
 - **Not checked by hand.** Saving task history from the panel was not exercised by clicking through a task. Both the summary function and the store write are tested.
 - **Ranking statistics.** BM25 weights use term statistics from the whole file. Other scopes and owners can slightly change result order, but never appear in results.

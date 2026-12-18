@@ -7,6 +7,7 @@ from queue import Empty, SimpleQueue
 from threading import Event, Thread
 from time import monotonic
 
+from .. import emergency
 from ..control.gate import Denied, Review
 from ..core.logging import configure_logging
 from .task import Goal, Outcome, Result, Task, history_text, plan
@@ -38,6 +39,8 @@ def main() -> None:
     stop = EmergencyStop()
     try:
         stop.start()
+    except emergency.EmergencyActive:
+        raise SystemExit(emergency.MESSAGE) from None
     except Denied:
         raise SystemExit("Cannot register Ctrl+Alt+F8. Agent disabled.") from None
     coordinator = None
@@ -214,7 +217,7 @@ def main() -> None:
         tk.Button(
             panel,
             text="Decline / STOP   Ctrl+Alt+F8",
-            command=stop.stopped.set,
+            command=stop.emergency,
             bg="#a51b28",
             fg="white",
         ).pack(fill="x")

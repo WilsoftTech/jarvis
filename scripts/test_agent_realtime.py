@@ -4,8 +4,12 @@ Approves only the fixed synthetic plan. Interruption happens after a few charact
 the editor. A second task on a new pad checks that interruption did not latch the stop.
 """
 
+import atexit
 import ctypes
+import shutil
 import subprocess
+import tempfile as _tempfile
+from pathlib import Path
 from time import monotonic, perf_counter, sleep
 
 from apps.backend.agent.task import Goal, Outcome, Result, Task, plan
@@ -14,6 +18,10 @@ from apps.backend.control.gate import Action, Denied, Review
 from apps.backend.core.logging import configure_logging
 from apps.backend.realtime.coordinator import Coordinator
 from apps.backend.realtime.engine import Source
+
+# A private shared stop. These fixtures never latch the checkout's data/emergency.stop.
+FLAG = Path(_tempfile.mkdtemp(prefix="jarvis-stop-")) / "emergency.stop"
+atexit.register(shutil.rmtree, FLAG.parent, True)
 
 NOTE = "Synthetic interruption check"
 INTERRUPT_AFTER = 4
@@ -48,7 +56,7 @@ def approver(goal: Goal, pad: windows.WindowsPad):
 def main() -> None:
     ctypes.windll.user32.SetProcessDPIAware()
     configure_logging("INFO")
-    stop = windows.EmergencyStop()
+    stop = windows.EmergencyStop(FLAG)
     stop.start()
     coordinator = Coordinator()
     pads = [windows.WindowsPad(), windows.WindowsPad()]

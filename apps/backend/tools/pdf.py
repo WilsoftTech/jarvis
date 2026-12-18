@@ -7,6 +7,7 @@ writes no file and returns bounded JSON.
 
 import io
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -39,6 +40,8 @@ def extract_text(data: bytes) -> list[str]:
             timeout=DEADLINE_SECONDS,
             cwd=ROOT,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            # The worker reads untrusted files. JARVIS settings and tokens stay behind.
+            env={k: v for k, v in os.environ.items() if not k.upper().startswith("JARVIS")},
         )
     except subprocess.TimeoutExpired:
         raise Unsupported("Reading the PDF took too long") from None

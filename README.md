@@ -19,9 +19,21 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
-## Phase 13 · Proactive automation
+## Phase 14 · Performance and security
 
-Phases 01–13 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
+Phases 01–14 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
+
+One emergency stop now halts every JARVIS window, CLI and background runner. Ctrl+Alt+F8, a STOP button, the tray item or the command below latches it. It stays on, even after restarts, until you clear it at a terminal. Agreed performance budgets are measured by one script.
+
+```powershell
+uv run --locked python -B -m apps.backend.emergency stop
+uv run --locked python -B -m apps.backend.emergency clear
+uv run --locked --extra backend python -B -m scripts.bench_budgets
+```
+
+See [budgets, the shared stop and the audit](docs/phases/phase-14.md).
+
+## Phase 13 · Proactive automation
 
 Schedule reminders and read-only workspace search counts once, at an interval, daily or when a file changes. Each job needs you to type APPLY, and jobs run only while `run` is active in your terminal. Pause, quiet hours, cancel and revoke stop them. A job runs at most once per occurrence, even across restarts. Jobs live in ignored data/automation.sqlite3.
 

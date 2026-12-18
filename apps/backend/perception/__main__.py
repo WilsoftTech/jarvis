@@ -5,6 +5,7 @@ import sys
 import tkinter as tk
 from tkinter import ttk
 
+from .. import emergency
 from .session import Session, monitors
 from .visual import locate
 
@@ -79,6 +80,9 @@ class Picker:
         self.root.destroy()
 
     def begin(self, action):
+        if emergency.active():
+            self.halt()
+            return
         self.reset_view()
         try:
             self.session.schedule(action)
@@ -89,7 +93,19 @@ class Picker:
         self.buttons["select"].configure(state="disabled")
         self.status.set("Preparing…")
 
+    def halt(self):
+        self.clear()
+        for button in self.buttons.values():
+            button.configure(state="disabled")
+        self.status.set(emergency.MESSAGE)
+
     def tick(self):
+        if emergency.active():
+            if not getattr(self, "halted", False):
+                self.halted = True
+                self.halt()
+            self.root.after(75, self.tick)
+            return
         try:
             result = self.session.poll()
             if result:
