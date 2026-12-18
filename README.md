@@ -19,9 +19,17 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
-## Phase 06 · Browser intelligence
+## Phase 07 · Voice intelligence
 
-Phases 01–06 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
+Phases 01–07 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m apps.backend.voice
+```
+
+The panel opens muted. Choose **Enable microphone once · commands**, wait for **Listening**, say **Hey Jarvis**, then wait for the next prompt before asking **What time is it?** Press Esc in the panel to interrupt. The optional local AI mode asks you to review the transcript before sending it to Ollama. See [voice setup, privacy and tests](docs/phases/phase-07.md).
+
+## Phase 06 · Browser intelligence
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\setup.ps1 -Browser

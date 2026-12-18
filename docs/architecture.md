@@ -26,6 +26,13 @@ flowchart LR
   Local[Unauthenticated local clients] --> Server
   API --> Local
   CLI[Interactive terminal] --> Provider
+  Voice[One-turn panel] --> Wake[Local wake recognition]
+  Wake --> Commands[Command grammar]
+  Wake --> Dictation[English dictation]
+  Dictation --> Review[Transcript review]
+  Review --> Provider
+  Commands --> Speech[Windows speech synthesis]
+  Provider -->|Voice turn only| Speech
   Provider --> Ollama[Trusted local Ollama]
   Filter --> Console[Console]
   Panel[Local control panel] --> Gate[One-time approval]
@@ -48,6 +55,10 @@ The [control panel](phases/phase-03.md) has its own process and no backend clien
 The [Phase 01 matrix](phases/phase-01.md) and [ADR 003](decisions/ADR-003.md) supersede earlier pip instructions. uv resolves one project. The default development environment includes pytest and Ruff. The runtime uses Pydantic, pydantic-settings and python-dotenv. Raw dotenv bindings preserve parse errors and duplicates before interpolation. Recheck the parser when upgrading. SQLite, asyncio and JSON logging use Python's standard library.
 
 The optional backend extra adds FastAPI, Uvicorn and HTTPX. The status endpoint retains the earlier local inference milestone value `phase: 2`. It does not report perception readiness. The public service identifier stays jarvis. Ollama and model weights are external and optional. Desktop work will use React, TypeScript and Tauri 2 in Phase 08, followed by overlays in Phase 09.
+
+## Local voice session
+
+`voice/session.py` owns a single asyncio task. The Tk panel displays microphone state and drives cancellation. `voice/windows.py` starts a short-lived PowerShell child for each recognition or synthesis operation. Private pipes carry JSON. The child releases its audio input before the session advances. The parent kills and waits for an unfinished child on cancellation or timeout. Late results cannot start another stage after mute. See [ADR 009](decisions/ADR-009.md).
 
 ## Isolated browser workflow
 

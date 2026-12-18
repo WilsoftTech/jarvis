@@ -1,0 +1,86 @@
+# One bounded speech operation. Never persist microphone input or recognized text.
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+
+function Publish($message) {
+    [Console]::WriteLine((ConvertTo-Json -InputObject $message -Compress))
+    [Console]::Out.Flush()
+}
+
+function New-EnglishVoice {
+    $voice = [System.Speech.Synthesis.SpeechSynthesizer]::new()
+    $voice.SelectVoiceByHints([System.Speech.Synthesis.VoiceGender]::NotSet,
+        [System.Speech.Synthesis.VoiceAge]::NotSet, 0, $culture)
+    return $voice
+}
+
+try {
+    Add-Type -AssemblyName System.Speech
+    $request = [Console]::ReadLine() | ConvertFrom-Json
+    $culture = [Globalization.CultureInfo]::GetCultureInfo('en-US')
+    $mode = $request.mode
+    if ($mode -in 'speak','render') {
+        if ($request.text -isnot [string] -or -not $request.text.Trim() -or $request.text.Length -gt 640) {
+            throw 'Invalid speech'
+        }
+        $voice = New-EnglishVoice
+        try {
+            if ($mode -eq 'render') {
+                $audio = [IO.MemoryStream]::new()
+                $voice.SetOutputToWaveStream($audio)
+            } else {
+                $voice.SetOutputToDefaultAudioDevice()
+            }
+            Publish @{ready=$true}
+            $voice.Speak($request.text)
+            $voice.SetOutputToNull()
+            if ($mode -eq 'render' -and $audio.Length -le 44) { throw 'Empty audio' }
+            Publish @{done=$true}
+        } finally {
+            $voice.Dispose()
+            if ($audio) { $audio.Dispose() }
+        }
+    } elseif ($mode -in 'wake','command','dictate') {
+        $engine = [System.Speech.Recognition.SpeechRecognitionEngine]::new($culture)
+        try {
+            if ($mode -eq 'dictate') {
+                $engine.LoadGrammar([System.Speech.Recognition.DictationGrammar]::new())
+            } else {
+                $options = if ($mode -eq 'wake') { 'Jarvis','Hey Jarvis' }
+                    else { 'hello','what time is it','what is the date','help','cancel' }
+                $builder = [System.Speech.Recognition.GrammarBuilder]::new()
+                $builder.Culture = $culture
+                $builder.Append([System.Speech.Recognition.Choices]::new([string[]]$options))
+                $engine.LoadGrammar([System.Speech.Recognition.Grammar]::new($builder))
+            }
+            if ($request.input -ceq 'fixture') {
+                if (-not $request.text) { throw 'Missing synthetic input' }
+                $audio = [IO.MemoryStream]::new()
+                $voice = New-EnglishVoice
+                try {
+                    $voice.SetOutputToWaveStream($audio)
+                    $voice.Speak([string]$request.text)
+                    $voice.SetOutputToNull()
+                } finally { $voice.Dispose() }
+                $audio.Position = 0
+                $engine.SetInputToWaveStream($audio)
+            } elseif ($request.input -ceq 'microphone') {
+                $engine.SetInputToDefaultAudioDevice()
+            } else { throw 'Input not approved' }
+            Publish @{ready=$true}
+            $result = $engine.Recognize([TimeSpan]::FromSeconds(8))
+            $engine.SetInputToNull()
+            if ($null -eq $result) {
+                Publish @{text=''; confidence=0}
+            } else {
+                Publish @{text=$result.Text; confidence=[double]$result.Confidence}
+            }
+        } finally {
+            $engine.Dispose()
+            if ($audio) { $audio.Dispose() }
+        }
+    } else { throw 'Unknown mode' }
+} catch {
+    exit 1
+}

@@ -46,6 +46,12 @@ The browser panel is the only browser entry point. Each run opens a separate hea
 
 Three distinct approvals cover the form navigation, field fill and cross-origin POST. The request handler checks the frame, method, exact URL, body, approval lifetime and single-use state. It never forwards a request. A blocked request stops the workflow. The approved receipt is local and cannot establish delivery to any real service. Do not use production data. Browser software and local machine policy remain trusted. This is application-level isolation, without a host firewall or a guarantee of secure erasure of temporary files.
 
+## Voice and microphone consent
+
+Only an explicit panel button starts a microphone turn. A wake phrase is a recognition filter, never proof of identity. Other nearby voices or playback can trigger it during the listening interval. The indicator covers device startup and listening. Mute, Esc in the focused panel, minimizing and closing cancel the turn. No automatic rearming or background listening is supported.
+
+The worker uses Windows desktop speech locally. JARVIS writes no audio or transcript files and does not log recognized content. The panel temporarily displays dictated questions. Only an explicit review sends text to the existing loopback provider. Decline with mute. Cancellation cannot retract text already sent or audio already played. Device buffers, Windows speech components and Ollama remain trusted. Spoken replies may be audible to bystanders. Keep secrets out of voice turns.
+
 ## Mandatory invariants across all 15 phases
 
 The [roadmap](ROADMAP.md) places consent checks before screen capture in Phase 02 and authorization and emergency cancellation before computer control in Phase 03. Apply them to every later action channel. Phase 14 evaluates enforcement and reliability before the Phase 15 release.
