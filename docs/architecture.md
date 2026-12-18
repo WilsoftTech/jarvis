@@ -105,20 +105,24 @@ Each read uses a separate child process with a private stdin/stdout pipe. The se
 
 `memory/store.py` keeps opt-in records in data/memory.sqlite3 with owner, scope, origin, expiry and version. Triggers maintain an FTS5 index and remove it and any vectors when a record is deleted. `MemoryView` binds reads and deletes to one owner and a fixed set of scopes. `memory/embedding.py` embeds text with the digest-pinned local model through Ollama in the backend extra. `memory/__main__.py` is the operator CLI. The agent panel writes task history only when its box is ticked. `scripts/test_memory.py` checks restart, isolation and deletion across processes, and `scripts/eval_memory.py` measures retrieval. See [Phase 11](phases/phase-11.md) and [ADR 013](decisions/ADR-013.md).
 
+## Professional tools
+
+`tools/policy.py` extends the single-use approval gate with bindings rebuilt from fresh state before dispatch. `tools/workspace.py` confines paths to one folder and journals reversible changes. `tools/office.py` reads and edits Excel and Word packages in memory. `tools/pdf.py` runs pypdf in a worker process. `tools/coding.py` searches, edits and runs read-only Git. `tools/connectors.py` is a stdio MCP client limited to the operator's registry. `tools/__main__.py` is the operator CLI. See [Phase 12](phases/phase-12.md) and [ADR 014](decisions/ADR-014.md).
+
 ## Refreshing the lock
 
 After approving changes to pyproject.toml, run `uv lock` and review the versions, package sources and hashes in uv.lock. Avoid an unrelated upgrade. The lock covers optional packages even when absent from the environment. Keep uv.lock with pyproject.toml in version control. Hashes protect consistency with the reviewed lock and cannot establish publisher trust on their own.
 
 ```powershell
 uv lock --check
-uv sync --locked --inexact --no-build --extra backend --extra browser
+uv sync --locked --inexact --no-build --extra backend --extra browser --extra documents
 uv pip check
 uv run --locked ruff check .
 uv run --locked ruff format --check .
-uv run --locked --extra backend --extra browser pytest -q -W error
+uv run --locked --extra backend --extra browser --extra documents pytest -q -W error
 ```
 
-Omit both extras for the foundation. With an existing environment, inexact sync preserves unrelated installed packages. For isolation tests use a fresh directory. The compatibility script `python scripts/check_lock.py --backend --browser` runs offline checks without installing anything. The archived pip snapshot has no role in resolution.
+Omit the extras for the foundation. With an existing environment, inexact sync preserves unrelated installed packages. For isolation tests use a fresh directory. The compatibility script `python scripts/check_lock.py --backend --browser --documents` runs offline checks without installing anything. The archived pip snapshot has no role in resolution.
 
 ## Verification
 

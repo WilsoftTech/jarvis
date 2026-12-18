@@ -19,9 +19,21 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
-## Phase 11 · Memory system
+## Phase 12 · Professional tools
 
-Phases 01–11 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
+Phases 01–12 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
+
+Work on Excel, Word, PDF and code files inside one folder you choose. Every change shows a review and needs you to type APPLY. Each change can be undone. Approved MCP connectors listed in data/connectors.json can be called, and workspace files are sent only to tools you approved for that. PDF text needs the `documents` extra.
+
+```powershell
+uv run --locked python -B -m apps.backend.tools --workspace C:\path\to\project xlsx-set budget.xlsx B4 1300 --number
+uv run --locked python -B -m apps.backend.tools --workspace C:\path\to\project history
+uv run --locked python -B -m apps.backend.tools --workspace C:\path\to\project undo <change>
+```
+
+See [workspace rules, connectors and checks](docs/phases/phase-12.md).
+
+## Phase 11 · Memory system
 
 Save preferences you approve, search them later by words or meaning, and forget them with their index entries. Memory stays in ignored data/memory.sqlite3. Text that looks like a credential is refused. The supervised agent panel can also save a task outcome, without the note text, when you tick its history box.
 

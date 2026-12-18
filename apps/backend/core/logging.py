@@ -23,6 +23,11 @@ _APPLICATION = {
     "memory_recorded",
     "memory_forgotten",
     "memory_purged",
+    "tool_declined",
+    "tool_denied",
+    "tool_applied",
+    "connector_called",
+    "connector_request_refused",
 }
 _LEVELS = {10: "DEBUG", 20: "INFO", 30: "WARNING", 40: "ERROR", 50: "CRITICAL"}
 _SERVER = {
