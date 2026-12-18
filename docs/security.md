@@ -26,6 +26,12 @@ The local operator authorizes one read through the [picker](phases/phase-02-perc
 
 Cancel, close or timeout invalidates pending reads and terminates the current worker. Cancellation cannot undo a completed native read. A window may change content without changing identity. UI Automation filtering does not mask pixels in the separate preview. Other local software may see the preview. Temporary data is released without a guarantee of secure memory erasure. The operator and local programs are trusted. The worker protocol is internal, not a security boundary against arbitrary local code. Do not expose it to model output or remote callers.
 
+## Phase 03 control boundary
+
+Only the interactive panel can request actions in the shipped application. Each confirmation covers a fixed launch or one action on the current child, with the exact text, window, control, rectangle and maximization state. Reviews expire after 30 seconds and are consumed before dispatch. Messages address native pad controls directly. Pointer movement checks the visible hit target and mouse buttons. The stop latch blocks later work even if a dialog remains open.
+
+The operator, interpreter, local code and Windows session are trusted. These Python interfaces cannot contain arbitrary local code. Windows checks and effects are separate calls. A concurrent change can race the final check. Avoid interacting with the pad or mouse during dispatch. A stop cannot reverse a launch, movement or delivered message. Keep secrets out of the panel, confirmation dialog and disposable editor. See [remaining limitations](phases/phase-03.md).
+
 ## Mandatory invariants across all 15 phases
 
 The [roadmap](ROADMAP.md) places consent checks before screen capture in Phase 02 and authorization and emergency cancellation before computer control in Phase 03. Apply them to every later action channel. Phase 14 evaluates enforcement and reliability before the Phase 15 release.
@@ -41,4 +47,4 @@ The [roadmap](ROADMAP.md) places consent checks before screen capture in Phase 0
 9. Continuous capture requires explicit user activation, visible status, immediate revocation and bounded retention.
 10. Desktop control must provide an immediate independent emergency stop that blocks dispatch and cancels active workers.
 
-These rules apply as features arrive. No tool executor, persistent credential store or capture service exists today.
+These rules apply as features arrive. The practice pad has no model-facing executor. No persistent credential store or capture service exists today.

@@ -28,7 +28,13 @@ flowchart LR
   CLI[Interactive terminal] --> Provider
   Provider --> Ollama[Trusted local Ollama]
   Filter --> Console[Console]
+  Panel[Local control panel] --> Gate[One-time approval]
+  Stop[Independent hotkey listener] --> Gate
+  Gate --> Win32[Windows adapter]
+  Win32 --> Pad[Disposable practice process]
 ```
+
+The [control panel](phases/phase-03.md) has its own process and no backend client. `control/gate.py` validates and serializes proposals. `control/windows.py` resolves the live child process and verifies native outcomes. `control/pad.py` provides native Windows controls in a separate Tk window. The picker grants no control permission.
 
 ## Foundation and optional services
 

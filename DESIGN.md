@@ -29,6 +29,10 @@ The terminal and optional authenticated POST /api/v1/ask use the same asynchrono
 
 The [standalone picker](docs/phases/phase-02-perception.md) detects display geometry, selects a foreground window and permits one bounded UI Automation inspection or window preview per confirmation. It runs in the interactive Windows session without an HTTP endpoint or model connection. [ADR 004](docs/decisions/ADR-004.md) records the design and limitations.
 
+## Phase 03 computer control
+
+The [control panel](docs/phases/phase-03.md) runs separately from the picker, inference and HTTP service. Its authorization gate binds one human decision to one operation on the bundled practice pad. An independent hotkey listener can interrupt pending work. [ADR 005](docs/decisions/ADR-005.md) explains why the first adapter has a single allowed application.
+
 ## Planned boundaries and flow
 
 The [15-phase roadmap](docs/ROADMAP.md) separates observation (02), authorized control (03) and visual interpretation (04). The future agent (05) may dispatch actions only through the policy gate. The diagram shows the target design. The current picker does not execute actions or interpret images.

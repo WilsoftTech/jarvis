@@ -19,6 +19,14 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 03 · Computer control
+
+```powershell
+uv run --locked python -m apps.backend.control
+```
+
+On Windows, choose **Launch practice pad**, click **Review one action** and confirm. Each subsequent operation requires separate approval. Try the checkbox, text entry, scrolling and window controls. **Move pointer** moves your real mouse pointer. **Ctrl+Alt+F8** stops the session. Close the pad separately to discard edits. Only the bundled pad is supported. See [scope and verification](docs/phases/phase-03.md).
+
 ## Phase 02 · Computer perception
 
 ```powershell
