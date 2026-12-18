@@ -19,9 +19,19 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
-## Phase 07 · Voice intelligence
+## Phase 08 · Desktop application
 
-Phases 01–07 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
+Phases 01–08 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
+
+After [desktop setup](docs/phases/phase-08.md), launch the floating Windows assistant from the repository root.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\desktop.ps1
+```
+
+Enter a question and choose **Review**. Approve once to send it to the local Qwen model or choose **Deny**. Drag the header to reposition. Esc dismisses to the tray and cancels the turn. Left-click the tray icon to reopen. Right-click for emergency stop or exit. The Python web server is unnecessary.
+
+## Phase 07 · Voice intelligence
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m apps.backend.voice

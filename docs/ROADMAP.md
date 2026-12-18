@@ -1,8 +1,8 @@
 # JARVIS engineering roadmap
 
-**15 phases · 7 implementations complete · Phase 08 is next**
+**15 phases · 8 implementations complete · Phase 09 is next**
 
-Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately. Phases 08–15 remain planned.
+Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately. Phases 09–15 remain planned.
 
 | Phase | Implementation | Verification scope |
 |---|---|---|
@@ -13,6 +13,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [05 · Autonomous agent](phases/phase-05.md) | 100% complete | Supervised practice tasks, bounded execution and read-only recovery after an injected verification failure |
 | [06 · Browser intelligence](phases/phase-06.md) | 100% complete | Isolated Edge form, intercepted cross-origin POST, declined submission and unauthorized redirect denial. Live websites remain disabled. |
 | [07 · Voice intelligence](phases/phase-07.md) | 100% complete | Single-turn wake, commands, reviewed local dictation, mute and interruption. Recognition tested with generated audio. Physical microphone testing remains open. |
+| [08 · Desktop application](phases/phase-08.md) | 100% complete | Tauri floating assistant, tray handlers, approval and denial, local Qwen response, stop and exit. Development build only. |
 
 ## Engineering objectives
 

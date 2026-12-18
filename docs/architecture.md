@@ -26,6 +26,9 @@ flowchart LR
   Local[Unauthenticated local clients] --> Server
   API --> Local
   CLI[Interactive terminal] --> Provider
+  React[Embedded React view] --> Native[Tauri session and tray]
+  Native -->|Approved one-turn pipe| Python[Python desktop worker]
+  Python --> Provider
   Voice[One-turn panel] --> Wake[Local wake recognition]
   Wake --> Commands[Command grammar]
   Wake --> Dictation[English dictation]
@@ -54,7 +57,11 @@ The [control panel](phases/phase-03.md) has its own process and no backend clien
 
 The [Phase 01 matrix](phases/phase-01.md) and [ADR 003](decisions/ADR-003.md) supersede earlier pip instructions. uv resolves one project. The default development environment includes pytest and Ruff. The runtime uses Pydantic, pydantic-settings and python-dotenv. Raw dotenv bindings preserve parse errors and duplicates before interpolation. Recheck the parser when upgrading. SQLite, asyncio and JSON logging use Python's standard library.
 
-The optional backend extra adds FastAPI, Uvicorn and HTTPX. The status endpoint retains the earlier local inference milestone value `phase: 2`. It does not report perception readiness. The public service identifier stays jarvis. Ollama and model weights are external and optional. Desktop work will use React, TypeScript and Tauri 2 in Phase 08, followed by overlays in Phase 09.
+The optional backend extra adds FastAPI, Uvicorn and HTTPX. The status endpoint retains the earlier local inference milestone value `phase: 2`. It does not report perception readiness. The public service identifier stays jarvis. Ollama and model weights are external and optional.
+
+## Desktop application
+
+`apps/desktop` holds the npm and Cargo projects. TypeScript checks the React view and esbuild bundles assets for Tauri. The Rust session stores the review number, text, deadline and cancellation pipe. The view polls the session over local IPC. The tray handles dismissal, restoration, emergency stop and exit independently of React. The approved worker in `apps/backend/desktop.py` reuses the Python provider. See [build steps](phases/phase-08.md) and [ADR 010](decisions/ADR-010.md).
 
 ## Local voice session
 

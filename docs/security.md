@@ -52,6 +52,12 @@ Only an explicit panel button starts a microphone turn. A wake phrase is a recog
 
 The worker uses Windows desktop speech locally. JARVIS writes no audio or transcript files and does not log recognized content. The panel temporarily displays dictated questions. Only an explicit review sends text to the existing loopback provider. Decline with mute. Cancellation cannot retract text already sent or audio already played. Device buffers, Windows speech components and Ollama remain trusted. Spoken replies may be audible to bystanders. Keep secrets out of voice turns.
 
+## Desktop assistant
+
+The trusted embedded UI can propose one question and decide its current review. The Rust host validates the question and binds the decision to a single-use request ID with a 30-second expiry. The approval command takes no replacement prompt. The WebView has no shell, filesystem or general HTTP plugin. Replies are rendered as text. The executable expects a trusted development checkout and virtual environment. Never run it elevated.
+
+The worker receives the question on stdin. Dismissal, cancellation, emergency stop and exit close the pipe. Old replies cannot update a later turn. Emergency stop stays latched for this desktop instance until exit. It cannot recall a question already sent to Ollama or stop a separately launched panel. No transcript database is created. Windows and WebView2 may retain profile data and the host creates an empty per-user instance lock.
+
 ## Mandatory invariants across all 15 phases
 
 The [roadmap](ROADMAP.md) places consent checks before screen capture in Phase 02 and authorization and emergency cancellation before computer control in Phase 03. Apply them to every later action channel. Phase 14 evaluates enforcement and reliability before the Phase 15 release.

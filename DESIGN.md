@@ -49,6 +49,10 @@ The [browser panel](docs/phases/phase-06.md) uses the shared one-shot gate for o
 
 The [voice panel](docs/phases/phase-07.md) starts muted. The operator enables a single wake check and one follow-up utterance. English Windows speech services handle recognition and synthesis locally. Commands use a fixed grammar. Open questions require a separate transcript approval before contacting the existing local text provider. Speech has no route to an action executor. [ADR 009](docs/decisions/ADR-009.md) explains the single-turn design.
 
+## Phase 08 desktop application
+
+The [Windows assistant](docs/phases/phase-08.md) embeds a React and TypeScript interface in Tauri 2. The native process holds the one-turn review, owns the tray and starts a private Python inference worker only on approval. The panel has no automation, voice or capture permissions. [ADR 010](docs/decisions/ADR-010.md) records the development layout and cancellation boundary.
+
 ## Planned boundaries and flow
 
 The [15-phase roadmap](docs/ROADMAP.md) separates observation (02), authorized control (03) and visual interpretation (04). The supervised agent (05) dispatches actions through the policy gate. The diagram shows the target design. The current picker cannot execute actions.
