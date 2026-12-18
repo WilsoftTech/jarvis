@@ -2,7 +2,7 @@
 
 import pytest
 
-from apps.backend.perception.visual import Location, locate
+from apps.backend.perception.visual import Location, guide_steps, locate
 
 BUTTON = {
     "role": "ControlType.Pane",
@@ -58,3 +58,28 @@ def test_overlapping_controls_and_incomplete_evidence():
     assert not locate([BUTTON, EDIT | {"x": -1100}], [STRONG, STRONG])
     assert not locate([BUTTON, EDIT], [STRONG])
     assert not locate([BUTTON] * 127 + [EDIT], [STRONG] * 128)
+
+
+@pytest.mark.parametrize("scale", [1, 1.25, 1.5, 2])
+def test_guide_preserves_physical_origin_and_filters_metadata(scale):
+    items = [
+        {key: int(value * scale) if type(value) is int else value for key, value in item.items()}
+        for item in (EDIT, BUTTON)
+    ]
+    items[0].update(child=99, label="private")
+    items[1].update(child=10)
+    steps = guide_steps(items, [STRONG, STRONG])
+    assert [item["child"] for item in steps] == [10, 99]
+    assert steps[0]["x"] == int(-1200 * scale)
+    assert "private" not in repr(steps)
+    items[1]["child"] = 99
+    assert not guide_steps(items, [STRONG, STRONG])
+
+
+def test_guide_abstains_for_weak_duplicate_or_non_native_matches():
+    assert not guide_steps([BUTTON], [STRONG])
+    assert not guide_steps([BUTTON | {"child": 4}], [[0] * 4])
+    assert not guide_steps([BUTTON | {"child": 4}, BUTTON | {"child": 5, "x": -700}], [STRONG] * 2)
+    assert not guide_steps(
+        [BUTTON | {"child": 5, "native": "", "role": "ControlType.Button"}], [STRONG]
+    )

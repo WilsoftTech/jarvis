@@ -53,6 +53,10 @@ The [voice panel](docs/phases/phase-07.md) starts muted. The operator enables a 
 
 The [Windows assistant](docs/phases/phase-08.md) embeds a React and TypeScript interface in Tauri 2. The native process holds the one-turn review, owns the tray and starts a private Python inference worker only on approval. The panel has no automation, voice or capture permissions. [ADR 010](docs/decisions/ADR-010.md) records the development layout and cancellation boundary.
 
+## Phase 09 visual overlays
+
+The [guide](docs/phases/phase-09.md) highlights unique native controls from one approved locate in a click-through overlay with a drawn agent pointer. It follows live control geometry and ends on hotkey, timeout, focus loss or revocation. The desktop assistant adds an in-panel quick guide. [ADR 011](docs/decisions/ADR-011.md) records the overlay boundaries.
+
 ## Planned boundaries and flow
 
 The [15-phase roadmap](docs/ROADMAP.md) separates observation (02), authorized control (03) and visual interpretation (04). The supervised agent (05) dispatches actions through the policy gate. The diagram shows the target design. The current picker cannot execute actions.

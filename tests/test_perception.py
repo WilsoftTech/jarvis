@@ -53,6 +53,7 @@ class FixtureWorker:
             "controls": {"controls": []},
             "preview": {"preview": "synthetic"},
             "visual": {"visual": []},
+            "overlay": {"ended": True},
         }[request["action"]]
 
     def cancel(self):
@@ -77,6 +78,59 @@ def select(picker):
     picker.session.schedule("select")
     picker.now += SELECT_SECONDS
     assert picker.session.poll()["target"] == WINDOW
+
+
+@pytest.mark.parametrize("cancel", [True, False])
+def test_guide_one_shot_and_revoke(picker, cancel):
+    session = picker.session
+    with pytest.raises(PermissionError):
+        session.schedule("guide")
+    select(picker)
+    session.schedule("guide")
+    picker.waiting = True
+    picker.now += SELECT_SECONDS
+    assert session.poll() is None
+    scan = picker.calls[-1]
+    assert scan.request["action"] == "visual" and scan.request["guide"]
+    scan.result = {
+        "visual": [
+            dict(
+                rect(-40, 50, 80, 24),
+                role="ControlType.Button",
+                native="Button",
+                enabled=True,
+                child=41,
+            )
+        ],
+        "edges": [[7] * 4],
+    }
+    scan.waiting = False
+    assert session.poll() is None
+    overlay = picker.calls[-1]
+    assert session.showing and overlay.request["target"] == WINDOW
+    assert overlay.request["steps"] == [dict(rect(-40, 50, 80, 24), native="Button", child=41)]
+    if cancel:
+        session.revoke()
+        assert overlay.cancelled and session.poll() is None
+    else:
+        overlay.waiting = False
+        assert session.poll() == {"ended": True}
+    assert not session.showing
+    with pytest.raises(PermissionError):
+        session.schedule("guide")
+
+
+def test_empty_guide_does_not_start_overlay(picker):
+    select(picker)
+    picker.session.schedule("guide")
+    picker.waiting = True
+    picker.now += SELECT_SECONDS
+    picker.session.poll()
+    scan = picker.calls[-1]
+    scan.result = {"visual": [], "edges": []}
+    scan.waiting = False
+    assert picker.session.poll() == {"ended": False}
+    assert len(picker.calls) == 2
 
 
 @pytest.mark.parametrize("action", ["preview", "controls", "visual"])

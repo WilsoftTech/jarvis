@@ -131,9 +131,11 @@ public static class WindowInfo {
                         $box.Left -ge $target.x -and $box.Top -ge $target.y -and
                         $box.Right -le ($target.x + $target.width) -and
                         $box.Bottom -le ($target.y + $target.height)) {
-                        [ordered]@{ role=$info.ControlType.ProgrammaticName; enabled=$info.IsEnabled
+                        $item = [ordered]@{ role=$info.ControlType.ProgrammaticName; enabled=$info.IsEnabled
                             native=[WindowInfo]::NativeType($handle,[IntPtr]$info.NativeWindowHandle)
                             x=[int]$box.Left; y=[int]$box.Top; width=[int]$box.Width; height=[int]$box.Height }
+                        if ($request.guide -and $item.native) { $item.child = $info.NativeWindowHandle }
+                        $item
                     }
                 }
                 $child = $walker.GetNextSibling($child)
@@ -180,7 +182,7 @@ public static class WindowInfo {
     }
 
     $request = [Console]::ReadLine() | ConvertFrom-Json
-    if ($request.action -in 'preview','controls','visual' -and (-not $request.target -or -not $request.picker)) {
+    if ($request.action -in 'preview','controls','visual','overlay' -and (-not $request.target -or -not $request.picker)) {
         throw 'Missing selection'
     }
     switch -CaseSensitive ($request.action) {
@@ -216,6 +218,23 @@ public static class WindowInfo {
                 (ConvertTo-Json -InputObject $after -Compress)) { throw 'Layout changed' }
             $result = @{ visual=$controls; edges=$edges }
             Assert-ActiveTarget
+        }
+        'overlay' {
+            Assert-ActiveTarget
+            Add-Type -Path (Join-Path $PSScriptRoot 'Guide.cs') -ReferencedAssemblies System.Drawing,System.Windows.Forms
+            $handle = [IntPtr]([long]$request.target.handle)
+            if ($request.steps.Count -lt 1 -or $request.steps.Count -gt 4) { throw 'Invalid guide' }
+            $guide = [JarvisGuide]::new($handle, $request.target.owner)
+            try {
+                foreach ($step in $request.steps) {
+                    $child = [IntPtr]([long]$step.child)
+                    if ([WindowInfo]::NativeType($handle,$child) -cne $step.native) { throw 'Changed role' }
+                    $guide.Add($child,$step.native,$step.x,$step.y,$step.width,$step.height)
+                }
+                Assert-ActiveTarget
+                $guide.RunGuide()
+                $result = @{ ended=$true }
+            } finally { $guide.Dispose() }
         }
         default { throw 'Unsupported operation' }
     }

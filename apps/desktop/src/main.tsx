@@ -29,12 +29,32 @@ const labels:Record<Phase,string> = {
   answer:"Local response", failed:"Request unavailable", stopped:"Emergency stop active"
 };
 
+const guide = [
+  {anchor:"header", title:"Move the assistant", hint:"Drag the JARVIS title to place the panel anywhere on your displays."},
+  {anchor:"question", title:"Review before sending", hint:"Type a question below. Review shows the exact text before you approve or deny it."},
+  {anchor:"stop", title:"Stop a request", hint:"Emergency stop cancels this assistant’s request and locks it until you exit from the tray and reopen."},
+  {anchor:"close", title:"Keep JARVIS nearby", hint:"Dismiss clears your turn and hides the panel. Click the tray icon to bring it back."},
+] as const;
+
 function Assistant(){
   const [[phase,id,text],setSnapshot]=useState<Snapshot>(["ready",0,""]);
   const [draft,setDraft]=useState("");
   const [error,setError]=useState("");
   const [waiting,setWaiting]=useState(false);
   const [armed,setArmed]=useState<number|null>(null);
+  const [step,setStep]=useState<number|null>(null);
+  const tip=step!==null && phase==="ready" ? guide[step] : null;
+  useEffect(()=>{ if(phase!=="ready")setStep(null); },[phase]);
+
+  useEffect(()=>{
+    function escape(e:KeyboardEvent){
+      if(e.key!=="Escape")return;
+      if(step!==null)setStep(null);
+      else {setDraft("");void invoke("dismiss");}
+    }
+    window.addEventListener("keydown",escape);
+    return ()=>window.removeEventListener("keydown",escape);
+  },[step]);
 
   useEffect(()=>{
     setArmed(null);
@@ -56,12 +76,10 @@ function Assistant(){
       }catch{if(alive)setError("Desktop connection unavailable.");}
       if(alive)timer=window.setTimeout(poll,200);
     }
-    function hide(){ if(document.hidden){ setDraft(""); setError(""); setSnapshot(["ready",0,""]); } }
-    function key(e:KeyboardEvent){ if(e.key==="Escape"){setDraft(""); void invoke("dismiss");} }
+    function hide(){ if(document.hidden){ setStep(null); setDraft(""); setError(""); setSnapshot(["ready",0,""]); } }
     void poll();
     document.addEventListener("visibilitychange",hide);
-    window.addEventListener("keydown",key);
-    return ()=>{alive=false;clearTimeout(timer);document.removeEventListener("visibilitychange",hide);window.removeEventListener("keydown",key);};
+    return ()=>{alive=false;clearTimeout(timer);document.removeEventListener("visibilitychange",hide);};
   },[]);
 
   async function act(command:string,args?:Record<string,unknown>){
@@ -74,13 +92,25 @@ function Assistant(){
     finally{setWaiting(false);}
   }
   const canAsk=phase==="ready"||phase==="answer"||phase==="failed";
-  return <main>
+  return <main data-guide={tip?.anchor}>
     <header onMouseDown={e=>{if(e.button===0 && !(e.target as Element).closest("button"))void invoke("drag");}}>
       <strong>JARVIS</strong><span>WILSOFT LABS</span>
-      <button title="Dismiss to tray (Esc)" aria-label="Dismiss to tray" onClick={()=>act("dismiss")}>×</button>
+      {phase==="ready" && <button className="guideToggle" aria-pressed={!!tip}
+        onClick={()=>setStep(tip?null:0)}>{tip?"End guide":"Guide"}</button>}
+      <button className="dismiss" title="Dismiss to tray" aria-label="Dismiss to tray" onClick={()=>act("dismiss")}>×</button>
     </header>
     <section className={phase}>
       <Signal busy={phase==="running"}/>
+      {tip && step!==null ? <div className="tour" aria-live="polite">
+        <div className="tag">QUICK GUIDE · {step+1} / {guide.length}</div>
+        <h1>{tip.title}</h1><p>{tip.hint}</p>
+        <div className="tourNav">
+          <button disabled={step===0} onClick={()=>setStep(step-1)}>Back</button>
+          <button className="primary" onClick={()=>setStep(step+1===guide.length?null:step+1)}>
+            {step+1===guide.length?"Done":"Next →"}
+          </button>
+        </div>
+      </div> : <>
       <div className="tag"><i/> LOCAL ASSISTANT</div>
       <h1>{labels[phase]}</h1>
       {text && <article tabIndex={0}>{text}</article>}
@@ -89,6 +119,7 @@ function Assistant(){
       {phase==="stopped" && <p>Requests are locked. Exit from the tray and reopen JARVIS to resume.</p>}
       {phase==="review" && <p>One question to Qwen3 1.7B on this PC. Approval expires in 30 seconds.</p>}
       {phase==="running" && <p>Waiting for Qwen3 1.7B on this PC.</p>}
+      </>}
     </section>
     <div aria-live="polite" className="error">{error}</div>
     {canAsk && <form onSubmit={e=>{e.preventDefault(); if(!waiting && draft.trim())void act("propose",{question:draft});}}>

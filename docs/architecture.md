@@ -93,6 +93,8 @@ flowchart LR
     Locate --> View
 ```
 
+**Guide once** schedules a combined read with native child handles. `perception/visual.py` filters the unique matches into steps. The session then starts a second worker that compiles `perception/Guide.cs` and runs the click-through overlay until it ends or is revoked. See [Phase 09](phases/phase-09.md) and [ADR 011](decisions/ADR-011.md).
+
 Each read uses a separate child process with a private stdin/stdout pipe. The session serializes operations, rechecks the selected target and drops late results on revocation. The picker and worker are separate from the API, SQLite, model provider and control panel. The visual read returns counts and control metadata to `perception/visual.py`. Preview and controls-only reads remain independent. See [ADR 004](decisions/ADR-004.md) and [ADR 006](decisions/ADR-006.md).
 
 ## Refreshing the lock

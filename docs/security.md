@@ -30,6 +30,10 @@ Cancel, close or timeout invalidates pending reads and terminates the current wo
 
 **Locate once** requires its own selection and authorizes both accessibility and a whole-window render. Even filtered or password areas may be present in the in-memory bitmap. Use only safe windows. The worker returns control metadata and contrast counts without a preview, text or pixel arrays. Layout changes and exhausted traversal budgets invalidate the read. Providers may misrepresent controls and rendered content can change during sampling. Locations are untrusted observations and never confer permission to act.
 
+## Visual overlays
+
+**Guide once** uses the same selection and combined read as **Locate once**, then draws in a separate click-through window for up to 30 seconds. It reads only the bounds and class of approved child handles. It never moves the system cursor, injects input, hooks the keyboard or takes focus. The two hotkeys are registered only while the guide is visible. Revocation kills the overlay process. Highlights are untrusted observations and cannot authorize an action. Other software can see the overlay on screen.
+
 ## Phase 03 control boundary
 
 Only the interactive control and supervised agent panels can request actions in the shipped application. Each confirmation covers a fixed launch or one action on the current child, with the exact text, window, control, rectangle and maximization state. Reviews expire after 30 seconds and are consumed before dispatch. Messages address native pad controls directly. Pointer movement checks the visible hit target and mouse buttons. The stop latch blocks later work even if a dialog remains open.

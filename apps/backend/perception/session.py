@@ -7,6 +7,8 @@ import threading
 import time
 from pathlib import Path
 
+from .visual import guide_steps
+
 SELECT_SECONDS = 5
 APPROVAL_SECONDS = 30
 WORKER_SECONDS = 10
@@ -77,6 +79,8 @@ class Session:
         self.expires = 0
         self.pending = None
         self.running = None
+        self.guide_target = None
+        self.showing = False
 
     def revoke(self) -> None:
         worker = self.running
@@ -88,11 +92,14 @@ class Session:
         if self.pending or self.running:
             raise RuntimeError("Operation in progress")
         request = {"action": action, "picker": os.getpid()}
-        if action in ("controls", "preview", "visual"):
+        if action in ("controls", "preview", "visual", "guide"):
             if not self.selection or self.clock() >= self.expires:
                 self.revoke()
                 raise PermissionError("Select the window again")
             request["target"] = self.selection
+            if action == "guide":
+                self.guide_target = self.selection.copy()
+                request.update(action="visual", guide=True)
         elif action not in ("displays", "select"):
             raise ValueError("Unsupported operation")
         self.selection = None
@@ -116,8 +123,25 @@ class Session:
             if not self.running.thread.is_alive():
                 result = self.running.result
                 self.running = None
+                target, self.guide_target = self.guide_target, None
+                self.showing = False
                 if not result or "error" in result:
                     raise RuntimeError("Window unavailable")
+                if target is not None:
+                    steps = guide_steps(result["visual"], result["edges"])
+                    if not steps:
+                        return {"ended": False}
+                    self.running = self.worker(
+                        {
+                            "action": "overlay",
+                            "target": target,
+                            "steps": steps,
+                            "picker": os.getpid(),
+                        }
+                    )
+                    self.showing = True
+                    self.deadline = now + WORKER_SECONDS + 30
+                    return None
                 if "target" in result:
                     if not monitors(result["target"], result["displays"]):
                         raise RuntimeError("Window outside displays")

@@ -43,13 +43,14 @@ class Picker:
             ("controls", "Inspect controls once"),
             ("preview", "Preview pixels once"),
             ("visual", "Locate once (pixels + controls)"),
+            ("guide", "Guide once (pixels + controls)"),
         ]:
             button = ttk.Button(actions, text=title, command=lambda k=key: self.begin(k))
             row, column = divmod(len(self.buttons), 2)
             button.grid(row=row, column=column, sticky="ew", padx=2, pady=2)
             self.buttons[key] = button
         ttk.Button(actions, text="Cancel / clear", command=self.clear).grid(
-            row=2, columnspan=2, sticky="ew", padx=2, pady=2
+            row=2, column=1, sticky="ew", padx=2, pady=2
         )
         self.status = tk.StringVar()
         ttk.Label(body, textvariable=self.status, wraplength=535).pack(anchor="w", pady=10)
@@ -98,6 +99,8 @@ class Picker:
                 self.status.set(
                     f"Switch to the target now. Keep it active. Starting in {seconds}s."
                 )
+            elif self.session.showing:
+                self.status.set("Guide · Ctrl+Alt+F9 next · Ctrl+Alt+F10 end · 30 seconds maximum.")
             elif self.session.running:
                 self.status.set(
                     "Reading once. Keep the target active. Cancel / clear stops this read."
@@ -123,10 +126,15 @@ class Picker:
             self.status.set(
                 f"{target['app']}  ·  PID {target['owner']}  ·  Window {target['handle']}\n"
                 f"{geometry(target)}  ·  Display {ids}\n"
-                "Choose one read within 30s. Locate reads pixels and controls. Switch back within 5s."
+                "Choose one read within 30s. Locate reads pixels and controls. "
+                "Guide highlights them for up to 30s. Switch back within 5s."
             )
             for button in self.buttons.values():
                 button.configure(state="normal")
+        elif "ended" in result:
+            self.status.set(
+                "Guide ended." if result["ended"] else "No unique native controls to guide."
+            )
         elif "visual" in result:
             matches = locate(result["visual"], result["edges"])
             self.status.set(

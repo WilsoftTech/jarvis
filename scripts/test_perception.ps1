@@ -1,5 +1,5 @@
 # Opt-in integration check. Only the synthetic form created here can be selected.
-param([switch]$DpiAware)
+param([switch]$DpiAware, [switch]$Guide)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -TypeDefinition @'
@@ -26,8 +26,9 @@ public static class FixtureButton {
 '@
 $worker = Join-Path $PSScriptRoot '..\apps\backend\perception\windows.ps1'
 
-function Invoke-FixtureRead($action, $target) {
+function Invoke-FixtureRead($action, $target, $steps) {
     $request = @{action=$action; picker=-1; expectedHandle=$form.Handle.ToInt64(); target=$target}
+    if ($Guide) { $request.guide=$true; $request.steps=@($steps | ForEach-Object { $_ }) }
     $start = [Diagnostics.ProcessStartInfo]::new()
     $start.FileName = Join-Path $PSHOME 'powershell.exe'
     $start.Arguments = '-NoProfile -NonInteractive -MTA -ExecutionPolicy RemoteSigned -File "' + $worker + '"'
@@ -39,17 +40,22 @@ function Invoke-FixtureRead($action, $target) {
     $proc = [Diagnostics.Process]::Start($start)
     try {
         $output = $proc.StandardOutput.ReadToEndAsync()
-        $proc.StandardInput.WriteLine(($request | ConvertTo-Json -Compress))
+        $proc.StandardInput.WriteLine(($request | ConvertTo-Json -Compress -Depth 5))
         $proc.StandardInput.Close()
         $timer = [Diagnostics.Stopwatch]::StartNew()
+        $stage = 0
         while (-not $proc.HasExited) {
             [System.Windows.Forms.Application]::DoEvents()
+            if ($action -eq 'overlay') {
+                $stage = Test-GuideStep $proc.Id $stage
+            }
             if (-not $form.Visible -or $timer.Elapsed.TotalSeconds -gt 10) {
                 throw 'Fixture closed or timed out'
             }
             Start-Sleep -Milliseconds 15
         }
         if ($proc.ExitCode) { throw "Fixture $action unavailable or focus changed" }
+        if ($action -eq 'overlay' -and $stage -ne 3) { throw 'Guide ended early' }
         $output.Result | ConvertFrom-Json
     } finally {
         if (-not $proc.HasExited) { $proc.Kill() }
@@ -75,6 +81,10 @@ try {
         throw 'Unexpected fixture identity'
     }
     Write-Host "Synthetic foreground identified on layout with $($selected.displays.Count) display(s)"
+    if ($Guide) {
+        . (Join-Path $PSScriptRoot 'overlay_fixture.ps1')
+        return
+    }
     $summary = Invoke-FixtureRead 'controls' $selected.target
     Write-Host "UI Automation: $($summary.controls.role) / Native: $($summary.controls.native)"
     if ($summary.controls.native -notcontains 'Button') { throw 'Missing accessible button' }
