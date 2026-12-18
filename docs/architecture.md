@@ -101,6 +101,10 @@ Each read uses a separate child process with a private stdin/stdout pipe. The se
 
 `realtime/engine.py` holds per-source queues, one pending action slot and an epoch counter on a single event loop. `realtime/sources.py` adapts the existing perception worker and fixture speech recognition. `realtime/resources.py` reads Windows process counters. Interruption runs cancel hooks and cancels tracked tasks, which kill their child processes. `realtime/coordinator.py` hosts the engine on a private loop thread for synchronous callers. The supervised agent panel and `scripts/bench_realtime.py` use it. See [Phase 10](phases/phase-10.md) and [ADR 012](decisions/ADR-012.md).
 
+## Local memory
+
+`memory/store.py` keeps opt-in records in data/memory.sqlite3 with owner, scope, origin, expiry and version. Triggers maintain an FTS5 index and remove it and any vectors when a record is deleted. `MemoryView` binds reads and deletes to one owner and a fixed set of scopes. `memory/__main__.py` is the operator CLI. The agent panel writes task history only when its box is ticked. `scripts/test_memory.py` checks restart, isolation and deletion across processes, and `scripts/eval_memory.py` measures retrieval. See [Phase 11](phases/phase-11.md) and [ADR 013](decisions/ADR-013.md).
+
 ## Refreshing the lock
 
 After approving changes to pyproject.toml, run `uv lock` and review the versions, package sources and hashes in uv.lock. Avoid an unrelated upgrade. The lock covers optional packages even when absent from the environment. Keep uv.lock with pyproject.toml in version control. Hashes protect consistency with the reviewed lock and cannot establish publisher trust on their own.

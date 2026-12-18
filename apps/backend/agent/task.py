@@ -56,6 +56,16 @@ class Result:
     verified: int
 
 
+def history_text(goal: Goal, result: Result) -> str:
+    """Task history for opt-in memory. Excludes the note, which is operator content."""
+    steps = plan(goal)
+    outcome = result.outcome.value.removeprefix("task_")
+    return (
+        f"Practice note task {outcome} with {result.verified} of {len(steps)} steps verified: "
+        + ", ".join(step.value for step in steps)
+    )
+
+
 class Task:
     """One task per instance. The operator and hotkey share a stop latch.
 

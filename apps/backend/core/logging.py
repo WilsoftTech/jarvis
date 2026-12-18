@@ -20,6 +20,9 @@ _APPLICATION = {
     "task_failed",
     "browser_request_blocked",
     "realtime_interrupted",
+    "memory_recorded",
+    "memory_forgotten",
+    "memory_purged",
 }
 _LEVELS = {10: "DEBUG", 20: "INFO", 30: "WARNING", 40: "ERROR", 50: "CRITICAL"}
 _SERVER = {

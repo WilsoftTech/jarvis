@@ -19,9 +19,21 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
-## Phase 10 · Real-time multimodal engine
+## Phase 11 · Memory system
 
-Phases 01–10 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
+Phases 01–11 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
+
+Save preferences you approve, search them later and forget them with their index entries. Memory stays in ignored data/memory.sqlite3. Text that looks like a credential is refused. The supervised agent panel can also save a task outcome, without the note text, when you tick its history box.
+
+```powershell
+uv run --locked python -B -m apps.backend.memory remember "Use metric units for weather"
+uv run --locked python -B -m apps.backend.memory search "which units"
+uv run --locked python -B -m apps.backend.memory forget 1
+```
+
+See [memory scope, evaluation and checks](docs/phases/phase-11.md).
+
+## Phase 10 · Real-time multimodal engine
 
 Measure concurrent screen, audio, reasoning and action streams with bounded queues and interruption. No microphone, window capture or control is used. Add `--extra backend` and `--model` to include local Qwen, and `--runs 3` for medians. The supervised agent dispatches through the engine. Its **Interrupt step** button and Esc end a task without the emergency lock.
 

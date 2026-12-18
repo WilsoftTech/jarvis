@@ -9,7 +9,7 @@ from time import monotonic
 
 from ..control.gate import Denied, Review
 from ..core.logging import configure_logging
-from .task import Goal, Outcome, Result, Task, plan
+from .task import Goal, Outcome, Result, Task, history_text, plan
 
 
 def describe(goal: Goal) -> str:
@@ -43,6 +43,7 @@ def main() -> None:
     coordinator = None
     interrupted = Event()
     generation = [0]
+    current_goal: list[Goal] = []
     try:
         coordinator = Coordinator()
         root = tk.Tk()
@@ -61,6 +62,11 @@ def main() -> None:
         checkbox.pack(anchor="w")
         browse = ttk.Checkbutton(panel, text="Scroll down and back up", variable=scroll)
         browse.pack(anchor="w")
+        keep = tk.BooleanVar(value=False)
+        history = ttk.Checkbutton(
+            panel, text="Remember the outcome in local task history", variable=keep
+        )
+        history.pack(anchor="w")
         status = tk.StringVar(value="Preview the plan or start a 90-second task.")
         ttk.Label(panel, textvariable=status, wraplength=380, justify="left").pack(
             anchor="w", pady=10
@@ -74,6 +80,23 @@ def main() -> None:
                 if accepted.wait(0.05):
                     return True
             return False
+
+        def remember(result: Result) -> str:
+            # Opt-in per task. Saves the outcome and step names, never the note text.
+            if not keep.get() or not current_goal:
+                return ""
+            from ..memory import DEFAULT_DATABASE
+            from ..memory.store import MemoryStore, MemoryUnavailable, Origin, Scope
+
+            try:
+                record = MemoryStore(DEFAULT_DATABASE).remember(
+                    Scope.TASK_HISTORY,
+                    history_text(current_goal[0], result),
+                    origin=Origin.AGENT_TASK,
+                )
+            except (MemoryUnavailable, ValueError):
+                return " Task history was not saved."
+            return f" Saved to task history as #{record.id}."
 
         def work(goal: Goal) -> None:
             try:
@@ -94,7 +117,8 @@ def main() -> None:
                 status.set("Dry run · no actions\n" + summary)
                 return
             note.delete(0, "end")
-            for widget in (note, checkbox, browse, dry, run):
+            current_goal[:] = [goal]
+            for widget in (note, checkbox, browse, history, dry, run):
                 widget.configure(state="disabled")
             interrupted.clear()
             generation[0] += 1
@@ -116,12 +140,13 @@ def main() -> None:
             if isinstance(message, Result):
                 approve.configure(state="disabled")
                 pause.configure(state="disabled")
+                saved = remember(message)
                 if message.outcome is Outcome.INTERRUPTED:
-                    for widget in (note, checkbox, browse, dry, run):
+                    for widget in (note, checkbox, browse, history, dry, run):
                         widget.configure(state="normal")
                     status.set(
                         f"Interrupted · {message.verified} verified steps. Inspect and close "
-                        "the pad. Start a new task when ready."
+                        "the pad. Start a new task when ready." + saved
                     )
                     root.after(50, poll)
                     return
@@ -133,6 +158,7 @@ def main() -> None:
                 }[message.outcome]
                 status.set(
                     f"{reason} · {message.verified} verified steps. Inspect the pad and close it separately."
+                    + saved
                 )
                 return
             review, index, expires, accepted = message

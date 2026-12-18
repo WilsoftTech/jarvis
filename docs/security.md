@@ -38,6 +38,10 @@ Cancel, close or timeout invalidates pending reads and terminates the current wo
 
 The engine adds no capture, microphone, model or action authority. Callers bring their own approved sources and dispatch functions. A proposal needs a fresh observation from the current epoch and is consumed once. Interruption is not the emergency stop. It cancels queued and pending work and aborts a running gate dispatch between effects. Delivered effects remain. In the supervised agent it ends the task without latching the stop. Every step still needs its own approval, and the target is resolved again and compared with the review before dispatch. Observation payloads are hidden from object representations, and the one engine log event carries no content. The resource sampler reads only memory and CPU counters.
 
+## Memory
+
+Memory is opt-in. Preferences are saved only by an explicit CLI command, and task history only when the agent panel box is ticked. Each scope accepts one origin, and model output cannot write memory. Reads and deletes go through a view bound to one owner and fixed scopes, filtered before ranking. Records are immutable. Forgetting deletes the record, its full-text entry and its vector in one transaction with secure delete, so the text does not stay in the database file. Journals, backups and SSD remnants are outside that guarantee. Text resembling credentials is refused, but detection is pattern-based. Log events carry no content. The owner is a logical label, not an operating-system boundary. Any process running as the user can read the file.
+
 ## Phase 03 control boundary
 
 Only the interactive control and supervised agent panels can request actions in the shipped application. Each confirmation covers a fixed launch or one action on the current child, with the exact text, window, control, rectangle and maximization state. Reviews expire after 30 seconds and are consumed before dispatch. Messages address native pad controls directly. Pointer movement checks the visible hit target and mouse buttons. The stop latch blocks later work even if a dialog remains open.
@@ -81,4 +85,4 @@ The [roadmap](ROADMAP.md) places consent checks before screen capture in Phase 0
 9. Continuous capture requires explicit user activation, visible status, immediate revocation and bounded retention.
 10. Desktop control must provide an immediate independent emergency stop that blocks dispatch and cancels active workers.
 
-These rules apply as features arrive. The practice pad has no model-facing executor. No persistent credential store or capture service exists today.
+These rules apply as features arrive. The practice pad has no model-facing executor. No persistent credential store or capture service exists today. The Phase 11 memory file holds only opt-in preferences and task outcomes.
