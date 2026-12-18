@@ -8,7 +8,8 @@ def test_foundation_dependency_boundary():
     packages = {item["name"]: item for item in lock["package"]}
     app = packages["jarvis"]
     assert {item["name"] for item in app["dev-dependencies"]["dev"]} == {"ruff", "pytest"}
-    deferred = {"fastapi", "httpx", "uvicorn", "ollama"}
+    deferred = {"fastapi", "httpx", "uvicorn", "ollama", "playwright", "greenlet"}
+    assert [dep["name"] for dep in app["optional-dependencies"]["browser"]] == ["playwright"]
     pending = [app]
     seen = set()
     while pending:

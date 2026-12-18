@@ -17,6 +17,7 @@ _APPLICATION = {
     "task_cancelled",
     "task_expired",
     "task_failed",
+    "browser_request_blocked",
 }
 _LEVELS = {10: "DEBUG", 20: "INFO", 30: "WARNING", 40: "ERROR", 50: "CRITICAL"}
 _SERVER = {

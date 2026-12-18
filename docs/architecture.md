@@ -35,6 +35,9 @@ flowchart LR
   Task --> Gate
   Stop[Independent hotkey listener] --> Gate
   Gate --> Win32[Windows adapter]
+  BrowserPanel[Local browser reviews] --> Gate
+  Gate --> Edge[Offline disposable Edge context]
+  Edge --> Routes[In-memory form and receipt]
   Win32 --> Pad[Disposable practice process]
 ```
 
@@ -45,6 +48,10 @@ The [control panel](phases/phase-03.md) has its own process and no backend clien
 The [Phase 01 matrix](phases/phase-01.md) and [ADR 003](decisions/ADR-003.md) supersede earlier pip instructions. uv resolves one project. The default development environment includes pytest and Ruff. The runtime uses Pydantic, pydantic-settings and python-dotenv. Raw dotenv bindings preserve parse errors and duplicates before interpolation. Recheck the parser when upgrading. SQLite, asyncio and JSON logging use Python's standard library.
 
 The optional backend extra adds FastAPI, Uvicorn and HTTPX. The status endpoint retains the earlier local inference milestone value `phase: 2`. It does not report perception readiness. The public service identifier stays jarvis. Ollama and model weights are external and optional. Desktop work will use React, TypeScript and Tauri 2 in Phase 08, followed by overlays in Phase 09.
+
+## Isolated browser workflow
+
+The optional browser extra supplies Playwright. The panel runs independently of the agent, picker and API. `browser/policy.py` enforces order, approval expiry and exact request matching using the shared `ApprovalGate`. `browser/workflow.py` launches installed Edge and validates the form and receipt. The route handler fulfills allowed requests from memory and aborts other requests. See [ADR 008](decisions/ADR-008.md).
 
 ## Supervised task execution
 
@@ -76,14 +83,14 @@ After approving changes to pyproject.toml, run `uv lock` and review the versions
 
 ```powershell
 uv lock --check
-uv sync --locked --inexact --no-build --extra backend
+uv sync --locked --inexact --no-build --extra backend --extra browser
 uv pip check
 uv run --locked ruff check .
 uv run --locked ruff format --check .
-uv run --locked --extra backend pytest -q -W error
+uv run --locked --extra backend --extra browser pytest -q -W error
 ```
 
-Omit `--extra backend` for the foundation. With an existing environment, inexact sync preserves unrelated installed packages. For isolation tests use a fresh directory. The compatibility script `python scripts/check_lock.py --backend` runs offline checks without installing anything. The archived pip snapshot has no role in resolution.
+Omit both extras for the foundation. With an existing environment, inexact sync preserves unrelated installed packages. For isolation tests use a fresh directory. The compatibility script `python scripts/check_lock.py --backend --browser` runs offline checks without installing anything. The archived pip snapshot has no role in resolution.
 
 ## Verification
 

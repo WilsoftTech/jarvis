@@ -19,9 +19,18 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
-## Phase 05 · Autonomous agent
+## Phase 06 · Browser intelligence
 
-Phases 01–05 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
+Phases 01–06 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\setup.ps1 -Browser
+.\.venv\Scripts\python.exe -B -m apps.backend.browser
+```
+
+Requires installed Microsoft Edge. Close other JARVIS control panels to free Ctrl+Alt+F8. Enter a synthetic note and review the three actions individually. The [browser workflow](docs/phases/phase-06.md) opens a disposable headless context and handles the form and receipt locally. No live destination is enabled.
+
+## Phase 05 · Autonomous agent
 
 ```powershell
 uv run --locked python -m apps.backend.agent --dry-run

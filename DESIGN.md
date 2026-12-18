@@ -41,6 +41,10 @@ The [visual locator](docs/phases/phase-04.md) combines a stable accessibility la
 
 The [agent](docs/phases/phase-05.md) translates an operator's practice goal into a bounded sequence of typed actions. Each step uses the Phase 03 gate and native result checks. The planner has no model, picker or API input. [ADR 007](docs/decisions/ADR-007.md) describes recovery and approval boundaries.
 
+## Phase 06 browser intelligence
+
+The [browser panel](docs/phases/phase-06.md) uses the shared one-shot gate for opening, filling and submitting a local form. An offline Edge context accepts only the designated form request and exact approved receipt request. [ADR 008](docs/decisions/ADR-008.md) records profile isolation and the decision to keep live network submissions disabled.
+
 ## Planned boundaries and flow
 
 The [15-phase roadmap](docs/ROADMAP.md) separates observation (02), authorized control (03) and visual interpretation (04). The supervised agent (05) dispatches actions through the policy gate. The diagram shows the target design. The current picker cannot execute actions.

@@ -47,13 +47,32 @@ class Driver(Protocol):
     ) -> None: ...
 
 
-class Gate:
-    def __init__(self, driver: Driver, stopped: Event, clock: Callable[[], float] = monotonic):
-        self._driver = driver
+class ApprovalGate:
+    """Shared one-shot authorization for desktop and browser adapters."""
+
+    def __init__(self, stopped: Event, clock: Callable[[], float] = monotonic):
         self._stop = stopped
         self._clock = clock
         self._lock = Lock()
-        self._pending: Review | None = None
+        self._pending: object | None = None
+
+    def cancel(self) -> None:
+        with self._lock:
+            self._pending = None
+
+    def _consume(self, review: object, expires: float) -> None:
+        # Caller holds the gate lock through consumption.
+        if self._pending is None or self._pending is not review:
+            raise Denied
+        self._pending = None
+        if self._stop.is_set() or self._clock() >= expires:
+            raise Denied
+
+
+class Gate(ApprovalGate):
+    def __init__(self, driver: Driver, stopped: Event, clock: Callable[[], float] = monotonic):
+        super().__init__(stopped, clock)
+        self._driver = driver
 
     def review(self, action: Action, text: str = "") -> Review:
         with self._lock:
@@ -71,15 +90,11 @@ class Gate:
             self._pending = Review(action, target, self._clock() + 30, text)
             return self._pending
 
-    def cancel(self) -> None:
-        with self._lock:
-            self._pending = None
-
     def approve_once(self, review: Review, *, task_deadline: float | None = None) -> None:
         with self._lock:
-            if self._pending is None or self._pending is not review:
+            if type(review) is not Review:
                 raise Denied
-            self._pending = None
+            self._consume(review, review.expires)
             deadline = self._clock() + 6
             if task_deadline is not None:
                 deadline = min(deadline, task_deadline)
@@ -89,8 +104,6 @@ class Gate:
                     raise Denied
 
             check()
-            if self._clock() >= review.expires:
-                raise Denied
             for index, char in enumerate(review.text or ("",)):
                 if index and self._stop.wait(0.05):
                     raise Denied

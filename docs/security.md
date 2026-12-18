@@ -40,6 +40,12 @@ The operator, interpreter, local code and Windows session are trusted. These Pyt
 
 The planner accepts only a printable practice note and two boolean options. It cannot import an external plan or adopt an existing window. Starting a task grants no action permission. Every approval binds one live review. Tasks expire after 90 seconds including review time. A failed post-action read may be retried once against the same target. No dispatch is retried. Decline, close or emergency stop prevents further work. Previously delivered effects may remain. The terminal receives allowlisted event names with time and severity. Note text and target identifiers remain visible in the local review UI and are excluded from audit events.
 
+## Offline browser practice
+
+The browser panel is the only browser entry point. Each run opens a separate headless Edge process with a fresh offline context, disabled page JavaScript, blocked service workers and downloads disabled. No existing profile is attached. No caller URL, credentials, file upload, page-supplied permission, generated script or remote debugging port is accepted.
+
+Three distinct approvals cover the form navigation, field fill and cross-origin POST. The request handler checks the frame, method, exact URL, body, approval lifetime and single-use state. It never forwards a request. A blocked request stops the workflow. The approved receipt is local and cannot establish delivery to any real service. Do not use production data. Browser software and local machine policy remain trusted. This is application-level isolation, without a host firewall or a guarantee of secure erasure of temporary files.
+
 ## Mandatory invariants across all 15 phases
 
 The [roadmap](ROADMAP.md) places consent checks before screen capture in Phase 02 and authorization and emergency cancellation before computer control in Phase 03. Apply them to every later action channel. Phase 14 evaluates enforcement and reliability before the Phase 15 release.
