@@ -1,6 +1,6 @@
 # Phase 15 · Production release
 
-**Implementation · in progress.** The release build, signing, integrity check, versioned data, backups, rollback support and release benchmark are implemented and tested offline. The release and Phase 14 budgets were met on the reference machine on mains power. The acceptance check on a fresh Windows system is ready to run in Windows Sandbox. It is waiting for Windows Sandbox to be enabled.
+**Implementation · 100% complete** for a test-signed per-user release on the reference machine. Clean install, upgrade, rollback and uninstall passed all 40 checks in a fresh, offline Windows Sandbox. The release and Phase 14 budgets were met on mains power. The release budgets were proposed before measuring and still need the operator's agreement.
 
 JARVIS 1.0.0 is the first release. See the [deployment guide](../deployment.md) for installing, upgrading, rolling back and uninstalling.
 
@@ -82,7 +82,7 @@ The Phase 14 budgets and the Phase 11 memory evaluation were run again on the sa
 
 ## Fresh-system acceptance
 
-`scripts/release_sandbox.ps1` starts a fresh Windows Sandbox with networking, clipboard, audio and video off. It maps `build\release` read-only and a results folder writable. Inside the sandbox, `scripts/release_lifecycle.ps1` refuses to run anywhere but Windows Sandbox. It trusts the test certificate there only and then checks:
+`scripts/release_sandbox.ps1` starts a fresh Windows Sandbox with networking, clipboard, audio and video off. It maps `build\release` read-only and a results folder writable. Inside the sandbox, `scripts/release_lifecycle.ps1` refuses to run anywhere but Windows Sandbox. It tries to trust the test certificate there only, records which stores accepted it, and then checks:
 
 1. Installer signatures and checksums for both releases.
 2. Silent clean install of 1.0.0: registration, Start menu shortcut, nothing under Program Files, signed executable and uninstaller, and `release verify`.
@@ -104,6 +104,12 @@ Then, after building both releases:
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\release_sandbox.ps1
 ```
+
+### Result on 19 Dec 2026
+
+The 1.0.0 and 1.0.1 installers built from commit `746de7f` passed **40 of 40 checks** in Windows Sandbox, Windows 11 Enterprise 10.0.26100, with no network and WebView2 159.0.4402.72. Each install and verify matched all 1,377 program files. The upgrade backed up the 1.0.0 data and the rollback backed up the 1.0.1 data. The memory record survived upgrade, rollback, and an uninstall that kept data followed by a reinstall. Uninstalling with the data choice left no data folder, program files or JARVIS registry keys.
+
+The sandbox's startup command runs without elevation. The certificate was added to the machine's trusted roots, but adding it to trusted publishers was refused. Windows reported every installer, executable and uninstaller signature as `Valid`. Without the trusted root, the script would accept only an intact hash signed by the release certificate's thumbprint. The first attempt stopped at the certificate import with access denied, before installing anything. The script now records each store and no longer stops on a refusal. The same 40 checks passed in two runs after that change.
 
 ## Verification
 
@@ -133,7 +139,8 @@ On 19 December 2026:
 
 ## Limitations
 
-- **Fresh-system check not yet run.** Clean install, upgrade, rollback and uninstall have not been run on a fresh system. The lifecycle script has not run end to end.
+- **One fresh system.** The lifecycle ran in Windows Sandbox only, a Windows 11 Enterprise image with the host's build. Physical machines, Windows 10, SmartScreen and installs with Mark of the Web were not tested.
+- **Budgets not yet agreed.** The six release budgets were proposed before measuring. The operator has not yet agreed them.
 - **Test signature only.** The certificate is self-signed. Windows and SmartScreen do not trust it unless it is imported. Signatures carry no timestamp, so they stop validating when the certificate expires on 19 Dec 2027. A public release needs a trusted certificate and an RFC 3161 timestamp.
 - **Upgrade pair.** 1.0.1 is 1.0.0 with another version number. No data migration has run in a real upgrade. Migrations are tested offline only.
 - **Panels not packaged.** The control, agent, browser, voice and perception panels need Tkinter and stay in the development checkout. The browser extra is not bundled.

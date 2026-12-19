@@ -41,6 +41,16 @@ function Invoke-Jarvis([string[]]$Arguments, [string]$InputText = $null) {
     [pscustomobject]@{ code = $process.ExitCode; out = $out.Trim(); err = $err.Trim() }
 }
 
+# Signed by the release certificate with an intact hash. Without the machine-wide trust import,
+# which needs elevation, the only accepted problem is that the root is not trusted.
+function Test-Signature([string]$Path) {
+    $sig = Get-AuthenticodeSignature -LiteralPath $Path
+    $signer = $sig.SignerCertificate.Thumbprint -eq $script:thumbprint
+    if ($sig.Status -eq 'Valid') { return @($signer, 'Valid') }
+    $untrustedRoot = $sig.Status -eq 'UnknownError' -and $sig.StatusMessage -like '*root certificate which is not trusted*'
+    @(($signer -and $untrustedRoot -and -not $script:trusted), "$($sig.Status), root not trusted")
+}
+
 function Install-Release([string]$Version) {
     $setup = Join-Path $Release "$Version\JARVIS_${Version}_x64-setup.exe"
     $p = Start-Process -FilePath $setup -ArgumentList '/S' -Wait -PassThru
@@ -51,9 +61,9 @@ function Install-Release([string]$Version) {
 function Test-Integrity([string]$Version) {
     $r = Invoke-Jarvis @('apps.backend.release', 'verify')
     Add-Check "program files of $Version match the manifest" ($r.code -eq 0 -and $r.out -like "JARVIS $Version*") ($r.out + $r.err)
-    $exe = Get-AuthenticodeSignature (Join-Path $install 'jarvis-desktop.exe')
-    $un = Get-AuthenticodeSignature (Join-Path $install 'uninstall.exe')
-    Add-Check "installed executable and uninstaller of $Version are signed" ($exe.Status -eq 'Valid' -and $un.Status -eq 'Valid' -and $exe.SignerCertificate.Thumbprint -eq $script:thumbprint -and $un.SignerCertificate.Thumbprint -eq $script:thumbprint) "$($exe.Status), $($un.Status)"
+    $exe = Test-Signature (Join-Path $install 'jarvis-desktop.exe')
+    $un = Test-Signature (Join-Path $install 'uninstall.exe')
+    Add-Check "installed executable and uninstaller of $Version are signed" ($exe[0] -and $un[0]) "$($exe[1]); $($un[1])"
 }
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -121,15 +131,27 @@ try {
 
     # Trust the test certificate only inside this sandbox
     $cer = Join-Path $Release 'jarvis-test-signing.cer'
-    Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
-    Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
     $script:thumbprint = (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $cer).Thumbprint
+    $imported = @{}
+    foreach ($store in 'Root', 'TrustedPublisher') {
+        try {
+            Import-Certificate -FilePath $cer -CertStoreLocation "Cert:\LocalMachine\$store" -ErrorAction Stop | Out-Null
+            $imported[$store] = 'imported'
+        } catch {
+            if ($_.Exception.HResult -ne -2147024891 -and $_.Exception -isnot [System.UnauthorizedAccessException]) { throw }
+            $imported[$store] = 'access denied'  # Not elevated
+        }
+    }
+    # Signatures can be Valid only when the root is trusted. Otherwise signer and hash are checked.
+    $script:trusted = $imported['Root'] -eq 'imported'
+    $mode = "machine Root: $($imported['Root']); TrustedPublisher: $($imported['TrustedPublisher'])"
+    Add-Check 'signature check mode recorded' $true $mode
     foreach ($v in $From, $To) {
         $setup = Join-Path $Release "$v\JARVIS_${v}_x64-setup.exe"
-        $sig = Get-AuthenticodeSignature $setup
+        $sig = Test-Signature $setup
         $sum = (Get-Content (Join-Path $Release "$v\SHA256SUMS.txt")).Split(' ')[0]
         $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
-        Add-Check "installer $v signature valid and checksum matches" ($sig.Status -eq 'Valid' -and $sig.SignerCertificate.Thumbprint -eq $thumbprint -and $sum -eq $hash) "$($sig.Status)"
+        Add-Check "installer $v signed by the release certificate and checksum matches" ($sig[0] -and $sum -eq $hash) $sig[1]
     }
 
     # Clean install

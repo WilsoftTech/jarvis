@@ -21,7 +21,7 @@ Use the installed Python minor version for the bootstrap. Setup syncs from uv.lo
 
 ## Phase 15 · Production release
 
-JARVIS 1.0.0 builds as a signed per-user Windows installer with its own Python runtime. Installed data lives in your user profile, apart from the program, so upgrades, rollbacks and uninstalls never touch it unless you choose. Each release change backs the data up first. Phase 15 is **in progress**: the check on a fresh Windows system is waiting for Windows Sandbox. Current builds are test-signed. See the [deployment guide](docs/deployment.md) and the [Phase 15 guide](docs/phases/phase-15.md).
+JARVIS 1.0.0 builds as a signed per-user Windows installer with its own Python runtime. Installed data lives in your user profile, apart from the program, so upgrades, rollbacks and uninstalls never touch it unless you choose. Each release change backs the data up first. Phase 15 is **100% complete**: install, upgrade, rollback and uninstall passed on a fresh Windows Sandbox. Current builds are test-signed, and the release budgets still need agreement. See the [deployment guide](docs/deployment.md) and the [Phase 15 guide](docs/phases/phase-15.md).
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\release_cert.ps1
