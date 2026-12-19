@@ -8,6 +8,10 @@ from enum import StrEnum
 
 from .windows import SpeechError, operate
 
+# Real microphones scored "Jarvis" near 0.36 where generated audio scored above 0.9.
+# The phrase is a filter on a turn the operator already started, never an identity check.
+WAKE_CONFIDENCE = 0.3
+
 
 class Stage(StrEnum):
     MUTED = "Muted · microphone off"
@@ -85,7 +89,7 @@ class Session:
         try:
             self._set(Stage.START)
             wake = await self._speech("wake", lambda: self._set(Stage.WAKE))
-            if recognized(wake, 0.75).casefold() not in {"jarvis", "hey jarvis"}:
+            if recognized(wake, WAKE_CONFIDENCE).casefold() not in {"jarvis", "hey jarvis"}:
                 return "Wake phrase not recognized."
             self._set(Stage.NEXT)
             if review is None:

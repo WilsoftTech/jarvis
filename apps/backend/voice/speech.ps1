@@ -54,6 +54,8 @@ try {
                 $builder.Append([System.Speech.Recognition.Choices]::new([string[]]$options))
                 $engine.LoadGrammar([System.Speech.Recognition.Grammar]::new($builder))
             }
+            # Pass low-confidence wake matches to Python, which applies WAKE_CONFIDENCE.
+            if ($mode -eq 'wake') { $engine.UpdateRecognizerSetting('CFGConfidenceRejectionThreshold', 20) }
             if ($request.input -ceq 'fixture') {
                 if (-not $request.text) { throw 'Missing synthetic input' }
                 $audio = [IO.MemoryStream]::new()

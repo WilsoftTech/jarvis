@@ -67,7 +67,7 @@ def test_fixture_uses_generated_audio_and_memory_output():
     "speech,notice",
     [
         (FakeSpeech(wake="Jarvis please delete"), "Wake phrase not recognized."),
-        (FakeSpeech(wake="Jarvis", confidence=0.6), "Wake phrase not recognized."),
+        (FakeSpeech(wake="Jarvis", confidence=0.29), "Wake phrase not recognized."),
         (FakeSpeech(heard="  "), "Nothing clear was heard."),
         (FakeSpeech(heard="Cancel."), "Cancelled."),
     ],
@@ -75,6 +75,13 @@ def test_fixture_uses_generated_audio_and_memory_output():
 def test_turns_without_a_result_end_with_a_notice(speech, notice):
     assert run("listen", "", speech)[-1] == ("notice", notice)
     assert not any(m in {"speak", "render"} for m, *_ in speech.calls)
+
+
+def test_real_microphone_wake_confidence_opens_the_question_read():
+    speech = FakeSpeech(wake="Jarvis", confidence=0.36)
+    events = run("listen", "", speech)
+    assert [c[0] for c in speech.calls] == ["wake", "dictate"]
+    assert ("notice", "Wake phrase not recognized.") not in events
 
 
 def test_transcripts_and_replies_are_one_bounded_printable_line():

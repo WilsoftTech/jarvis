@@ -25,7 +25,7 @@ from threading import Thread
 from typing import BinaryIO, Protocol
 
 from .. import emergency
-from .session import recognized, reply
+from .session import WAKE_CONFIDENCE, recognized, reply
 from .windows import SpeechError, operate
 
 REQUEST_BYTES = 2048
@@ -78,7 +78,7 @@ async def turn(kind: str, text: str, emit: Callable[[str, str], None], speech: S
     wake = await speech(
         "wake", lambda: emit("stage", "wake"), fixture=None if fixture is None else "Hey Jarvis"
     )
-    if recognized(wake, 0.75).casefold() not in WAKE:
+    if recognized(wake, WAKE_CONFIDENCE).casefold() not in WAKE:
         emit("notice", "Wake phrase not recognized.")
         return
     emit("stage", "opening")

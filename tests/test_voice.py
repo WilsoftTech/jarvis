@@ -50,7 +50,7 @@ def test_initial_mute_and_cancel_before_worker():
     [
         ("what time is it", 1),
         ("Jarvis please delete", 1),
-        ("Jarvis", 0.74),
+        ("Jarvis", 0.29),
         ("Hey Jarvis", True),
         ("Jarvis", float("nan")),
         ("Jarvis", 2),
@@ -65,6 +65,17 @@ def test_requires_exact_confident_wake(phrase, confidence):
         session = Session(lambda _: None, speech=speech)
         assert await session.listen() == "Wake phrase not recognized."
         assert speech.calls == [("wake", "")] and session.stage == Stage.MUTED
+
+    asyncio.run(test())
+
+
+def test_real_microphone_wake_confidence_is_accepted():
+    async def test():
+        speech = FakeSpeech()
+        speech.results["wake"], speech.confidence = "Jarvis", 0.36
+        session = Session(lambda _: None, speech=speech)
+        await session.listen()
+        assert [mode for mode, _ in speech.calls][:2] == ["wake", "command"]
 
     asyncio.run(test())
 
