@@ -26,7 +26,9 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 
 ## Proposals
 
-[Voice and application control in the desktop assistant](proposals/voice-and-app-control.md) proposed Phases 16 and 17. Both were approved by the operator and are complete. No later phase is proposed. Any next phase needs a new proposal and explicit operator approval.
+[Voice and application control in the desktop assistant](proposals/voice-and-app-control.md) proposed Phases 16 and 17. Both were approved by the operator and are complete.
+
+[Interface redesign of the desktop assistant](proposals/interface-redesign.md) proposes Phase 18, a presentation-only redesign, and outlines a later Phase 19 for workspace host extensions. It is not approved. Any next phase needs explicit operator approval.
 
 ## Engineering objectives
 
