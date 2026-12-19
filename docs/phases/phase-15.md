@@ -1,6 +1,6 @@
 # Phase 15 · Production release
 
-**Implementation · in progress.** The release build, signing, integrity check, versioned data, backups, rollback support and release benchmark are implemented and tested offline. The release budgets are not yet met reliably on the reference machine. The acceptance check on a fresh Windows system is ready to run in Windows Sandbox. It is waiting for Windows Sandbox to be enabled.
+**Implementation · in progress.** The release build, signing, integrity check, versioned data, backups, rollback support and release benchmark are implemented and tested offline. The release and Phase 14 budgets were met on the reference machine on mains power. The acceptance check on a fresh Windows system is ready to run in Windows Sandbox. It is waiting for Windows Sandbox to be enabled.
 
 JARVIS 1.0.0 is the first release. See the [deployment guide](../deployment.md) for installing, upgrading, rolling back and uninstalling.
 
@@ -50,7 +50,21 @@ uv run --locked python -B -m scripts.bench_release
 
 The operator chose this machine, a Core Ultra 5 115U with 15.6 GiB RAM and one display, as the reference hardware. The budgets below were proposed before measuring and still need the operator's agreement. `scripts/bench_release.py` measures the built release image with a temporary per-user folder and fails on any missed or unmeasured budget.
 
-The 1.0.0 installer built from commit `a7cb3b3` was measured four times on 19 Dec 2026, on battery power:
+On mains power, the 1.0.0 installer was rebuilt from commit `746de7f` and measured four times on 19 Dec 2026. Every run met every budget:
+
+| Budget | Limit | Run 1 | Run 2 | Run 3 | Run 4 |
+|---|---|---|---|---|---|
+| Signed installer size | 40 MiB | 17 MiB | 17 MiB | 17 MiB | 17 MiB |
+| Installed program files | 150 MiB | 57 MiB | 57 MiB | 57 MiB | 57 MiB |
+| Integrity check, repeat runs | 3,000 ms | 1,539 ms | 2,031 ms | 1,719 ms | 1,509 ms |
+| Desktop worker start p95 | 1,000 ms | 246 ms | 248 ms | 281 ms | 212 ms |
+| Data backup, 10,000 memory records | 2,000 ms | 437 ms | 668 ms | 565 ms | 409 ms |
+| Local Qwen answer p95, warm | 3,000 ms | 693 ms | 780 ms | 718 ms | 605 ms |
+| Result | | Pass | Pass | Pass | Pass |
+
+Run 1 followed the build directly. Its first integrity check took 10.8 s while antivirus scanned the new files. Later first checks took 1.6–2.3 s. The answer check sends a one-word prompt through the real installed worker and local Ollama, holding stdin open as the shell does.
+
+Earlier the same day, on battery power with 3 GB of RAM free, the build from commit `a7cb3b3` was measured four times and passed only once:
 
 | Budget | Limit | Run 1 | Run 2 | Run 3 | Run 4 |
 |---|---|---|---|---|---|
@@ -62,7 +76,7 @@ The 1.0.0 installer built from commit `a7cb3b3` was measured four times on 19 De
 | Local Qwen answer p95, warm | 3,000 ms | 813 ms | Not reached | 777 ms | 732 ms |
 | Result | | Fail | Fail | Fail | Pass |
 
-**The release budgets are not yet met reliably.** Run 1 followed the build directly. Its first integrity check took 22.8 s while antivirus scanned the new files. In run 2 one `import apps.backend.desktop` did not finish within 120 s, so the run stopped. The stall did not recur in five direct imports or two later runs, and its cause is unknown. A test build before the commit passed all six budgets with a worker start p95 of 321 ms. The runs need repeating on mains power with fewer background programs. The answer check sends a one-word prompt through the real installed worker and local Ollama, holding stdin open as the shell does.
+On battery, run 1's first integrity check took 22.8 s. In run 2 one `import apps.backend.desktop` did not finish within 120 s, so the run stopped. The stall did not recur in five direct imports, two later battery runs or the four mains runs, and its cause is unknown.
 
 The Phase 14 budgets and the Phase 11 memory evaluation were run again on the same machine as release evaluation benchmarks. See [Verification](#verification).
 
@@ -112,9 +126,10 @@ On 19 December 2026:
 - 411 tests passed and one platform test was skipped. New offline tests cover the layout rule, manifest damage and malformed manifests, first use, backups before a release change, migrations in order after the backup, refusal of newer data, concurrent prepares, restore with and without the stop, unknown and newer backups, and that output carries no data content. 6 Rust unit tests passed, including the installed and development layouts and the **Data unavailable** state.
 - The 1.0.0 build staged 1,377 program files. The signed installer, executable and uninstaller carry the test certificate's thumbprint. The PSF signature on `python.exe` and `python314.dll` was unchanged by the bundler. `release verify` matched all 1,377 files in the bundled image.
 - In the bundled runtime, the emergency, release, memory, tools, automation, API, chat and desktop modules import. Tkinter is absent.
-- The release benchmark passed one of four runs of the committed build. See [Release benchmark](#release-benchmark). These runs and the two below were on battery power.
-- `scripts.eval_memory --semantic` matched Phase 14: fused recall at rank one 0.93 overall and 0.83 for paraphrases, recall at rank three 1.00, and no out-of-scope results.
-- `scripts.bench_budgets` met 8 of the 10 Phase 14 budgets and **failed two**. Memory search p95 was 1,072 ms against 500 ms, and the automation tick p95 was 137 ms against 100 ms. Phase 14 measured 463 ms and 77 ms on the same machine. The machine was on battery with 3 GB of RAM free, and every other measurement was also slower, for example local reasoning at 2,003 ms against 1,806 ms. Phase 15 did not change the search or tick code, only the default version recorded with new rows. The rerun on mains power is outstanding.
+- On mains power, the release benchmark passed all four runs of the rebuilt 1.0.0. On battery it had passed one of four. See [Release benchmark](#release-benchmark).
+- On mains power, `scripts.bench_budgets` met all 10 Phase 14 budgets: shared stop 77 ms, observation to action 861 ms, audio 1,920 ms, reasoning 2,385 ms, peak working set 440 MiB, Ollama model 1,573 MiB, memory search 457 ms, automation tick 32 ms, toast 423 ms and idle runner CPU below timer resolution. Audio and reasoning are within 5 % of their budgets.
+- On battery, `scripts.eval_memory --semantic` matched Phase 14: fused recall at rank one 0.93 overall and 0.83 for paraphrases, recall at rank three 1.00, and no out-of-scope results.
+- `scripts.bench_budgets` met 8 of the 10 Phase 14 budgets and **failed two**. Memory search p95 was 1,072 ms against 500 ms, and the automation tick p95 was 137 ms against 100 ms. Phase 14 measured 463 ms and 77 ms on the same machine. The machine was on battery with 3 GB of RAM free, and every other measurement was also slower, for example local reasoning at 2,003 ms against 1,806 ms. Phase 15 did not change the search or tick code, only the default version recorded with new rows. Both passed on mains power, as above.
 
 ## Limitations
 
@@ -123,8 +138,8 @@ On 19 December 2026:
 - **Upgrade pair.** 1.0.1 is 1.0.0 with another version number. No data migration has run in a real upgrade. Migrations are tested offline only.
 - **Panels not packaged.** The control, agent, browser, voice and perception panels need Tkinter and stay in the development checkout. The browser extra is not bundled.
 - **Integrity scope.** The manifest is not signed separately. `verify` detects damage and incomplete installs, not a local program that rewrites both files and manifest. The site-packages extension modules are not Authenticode-signed.
-- **Unexplained import stall.** One worker import in the installed runtime stalled for over 120 s. The desktop shell's 95-second turn deadline would report it as a failed request. The cause is not known.
-- **Phase 14 budgets on battery.** Two Phase 14 budgets failed in the release run on battery power. They must pass again on mains power before the release is accepted.
+- **Unexplained import stall.** On battery, one worker import in the installed runtime stalled for over 120 s, and it has not recurred since. The desktop shell's 95-second turn deadline would report such a stall as a failed request. The cause is not known.
+- **Battery power.** On battery, the release benchmark passed one of four runs and two Phase 14 budgets failed. The budgets hold on mains power only. Audio recognition and local reasoning are within 5 % of their budgets even then.
 - **One machine.** Budgets apply to the reference machine. Other hardware can run `bench_release` and the Phase 14 scripts and add a profile.
 - **Backups grow.** A backup is taken on every release change and never deleted automatically.
 - **No automatic updates.** Upgrades and rollbacks are run by the user. Ollama and models are installed separately.
