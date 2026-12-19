@@ -1,6 +1,6 @@
 # Current architecture and operations
 
-[DESIGN.md](../DESIGN.md) owns the long-term design. [ADR 001](decisions/ADR-001.md) records why the single-process Windows backend was chosen. [ADR 002](decisions/ADR-002.md) covers local inference. The [15-phase roadmap](ROADMAP.md) describes proposed work. This document describes the existing runtime.
+[DESIGN.md](../DESIGN.md) owns the long-term design. [ADR 001](decisions/ADR-001.md) records why the single-process Windows backend was chosen. [ADR 002](decisions/ADR-002.md) covers local inference. The [roadmap](ROADMAP.md) describes planned work. This document describes the existing runtime.
 
 ```mermaid
 flowchart LR
@@ -28,6 +28,9 @@ flowchart LR
   CLI[Interactive terminal] --> Provider
   React[Embedded React view] --> Native[Tauri session and tray]
   Native -->|Approved one-turn pipe| Python[Python desktop worker]
+  Native -->|One voice turn pipe| VoicePipe[Python voice worker]
+  VoicePipe --> Wake
+  VoicePipe -->|Question for review| React
   Python --> Provider
   Voice[One-turn panel] --> Wake[Local wake recognition]
   Wake --> Commands[Command grammar]
@@ -62,6 +65,10 @@ The optional backend extra adds FastAPI, Uvicorn and HTTPX. The status endpoint 
 ## Desktop application
 
 `apps/desktop` holds the npm and Cargo projects. TypeScript checks the React view and esbuild bundles assets for Tauri. The Rust session stores the review number, text, deadline and cancellation pipe. The view polls the session over local IPC. The tray handles dismissal, restoration, emergency stop and exit independently of React. The approved worker in `apps/backend/desktop.py` reuses the Python provider. See [build steps](phases/phase-08.md) and [ADR 010](decisions/ADR-010.md).
+
+## Desktop voice turns
+
+`apps/desktop/src-tauri/src/voice.rs` holds the microphone stage, the turn number and the latest result. `shell.rs` starts `voice/pipe.py` with the same fixed-module launch as the inference worker and reads at most 64 KiB of allowlisted lines from it. Closing the pipe cancels the turn. The worker wraps the Phase 07 `operate` adapter in the shared stop's `guarded`. See [Phase 16](phases/phase-16.md) and [ADR 018](decisions/ADR-018.md).
 
 ## Local voice session
 

@@ -1,10 +1,11 @@
 use crate::session::Session;
+use crate::voice::Voice;
 use std::{
     ffi::OsString,
-    io::Write,
+    io::{BufRead, BufReader, Read, Write},
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
-    process::{ChildStdin, Command, Stdio},
+    process::{Child, ChildStdin, Command, Stdio},
     sync::Mutex,
     thread,
     time::Duration,
@@ -16,6 +17,7 @@ use tauri::{
 };
 
 type Shared = Mutex<Session>;
+type Hearing = Mutex<Voice>;
 
 // Where code, Python and data live. Mirrors core.config.resolve_home in the backend.
 // An installed release has app/release.json beside the executable and keeps data in the
@@ -116,13 +118,14 @@ fn prepare_data() -> bool {
         .is_ok_and(|status| status.success())
 }
 
-fn launch(app: AppHandle, id: u32, text: &str) -> Option<ChildStdin> {
+// A fixed backend module of this code tree with private pipes and no console window.
+fn worker(module: &str, file: &str) -> Option<Child> {
     let place = layout()?;
-    if !place.code.join("apps/backend/desktop.py").is_file() {
+    if !place.code.join(file).is_file() {
         return None;
     }
-    let mut child = Command::new(place.python)
-        .args(["-E", "-s", "-B", "-m", "apps.backend.desktop"])
+    Command::new(place.python)
+        .args(["-E", "-s", "-B", "-m", module])
         .current_dir(place.code)
         .env_remove("JARVIS_API_TOKEN")
         .creation_flags(0x08000000)
@@ -130,7 +133,11 @@ fn launch(app: AppHandle, id: u32, text: &str) -> Option<ChildStdin> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .ok()?;
+        .ok()
+}
+
+fn launch(app: AppHandle, id: u32, text: &str) -> Option<ChildStdin> {
+    let mut child = worker("apps.backend.desktop", "apps/backend/desktop.py")?;
     let mut input = child.stdin.take()?;
     if writeln!(input, "{text}").is_err() {
         drop(input);
@@ -143,9 +150,67 @@ fn launch(app: AppHandle, id: u32, text: &str) -> Option<ChildStdin> {
             .ok()
             .filter(|o| o.status.success() && o.stdout.len() <= 65536)
             .and_then(|o| String::from_utf8(o.stdout).ok());
-        app.state::<Shared>().lock().unwrap().finish(id, reply);
+        let answer = {
+            let state = app.state::<Shared>();
+            let mut session = state.lock().unwrap();
+            session.finish(id, reply);
+            session.snapshot()
+        };
+        if answer.0 == "answer" && answer.1 == id {
+            speak(&app, &answer.2);
+        }
     });
     Some(input)
+}
+
+// One voice worker turn. The request is fixed by the host: the view never chooses it.
+fn hear(app: &AppHandle, request: &str) -> bool {
+    let request = request.to_owned();
+    let handle = app.clone();
+    app.state::<Hearing>()
+        .lock()
+        .unwrap()
+        .begin(move |id| {
+            let mut child = worker("apps.backend.voice.pipe", "apps/backend/voice/pipe.py")?;
+            let mut input = child.stdin.take()?;
+            let output = child.stdout.take()?;
+            if writeln!(input, "{request}").is_err() {
+                drop(input);
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+            thread::spawn(move || {
+                // At most 64 KiB per turn. Each line is checked against the protocol.
+                for line in BufReader::new(output.take(65536)).lines() {
+                    let Ok(line) = line else { break };
+                    handle.state::<Hearing>().lock().unwrap().update(id, &line);
+                }
+                let success = child.wait().is_ok_and(|status| status.success());
+                handle.state::<Hearing>().lock().unwrap().ended(id, success);
+            });
+            Some(input)
+        })
+        .is_some()
+}
+
+// Reads a local answer aloud when the operator turned that on and the device is free.
+fn speak(app: &AppHandle, text: &str) {
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let words: String = words
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(400)
+        .collect();
+    let wanted = app.state::<Hearing>().lock().unwrap().speak_replies;
+    if wanted && !words.is_empty() && !emergency_active() {
+        hear(app, &format!("speak {words}"));
+    }
+}
+
+fn ask_allowed(app: &AppHandle) -> bool {
+    let phase = app.state::<Shared>().lock().unwrap().snapshot().0;
+    matches!(phase, "ready" | "answer" | "failed") && !emergency_active()
 }
 
 #[tauri::command]
@@ -169,7 +234,32 @@ fn decide(id: u32, approve: bool, app: AppHandle, state: State<Shared>) {
 #[tauri::command]
 fn dismiss(window: WebviewWindow, state: State<Shared>) {
     state.lock().unwrap().clear();
+    window.state::<Hearing>().lock().unwrap().mute();
     let _ = window.hide();
+}
+
+#[tauri::command]
+fn voice(hearing: State<Hearing>) -> (&'static str, u32, &'static str, String, bool) {
+    hearing.lock().unwrap().snapshot()
+}
+
+#[tauri::command]
+fn listen(app: AppHandle, window: WebviewWindow) -> bool {
+    window.is_visible().unwrap_or(false) && ask_allowed(&app) && hear(&app, "listen")
+}
+
+#[tauri::command]
+fn mute(hearing: State<Hearing>) {
+    hearing.lock().unwrap().mute();
+}
+
+#[tauri::command]
+fn speak_replies(on: bool, hearing: State<Hearing>) {
+    let mut voice = hearing.lock().unwrap();
+    voice.speak_replies = on;
+    if !on {
+        voice.mute();
+    }
 }
 
 #[tauri::command]
@@ -187,25 +277,30 @@ fn halt(state: State<Shared>) {
     state.lock().unwrap().stop();
 }
 
+fn halt_all(app: &AppHandle) {
+    halt(app.state::<Shared>());
+    app.state::<Hearing>().lock().unwrap().stop();
+}
+
 #[tauri::command]
-fn stop(state: State<Shared>) {
+fn stop(app: AppHandle) {
     trigger_emergency();
-    halt(state);
+    halt_all(&app);
 }
 
 fn tray_action(app: &AppHandle, action: &str) {
-    let state = app.state::<Shared>();
     if action == "exit" {
-        halt(state);
+        halt_all(app);
         app.exit(0);
         return;
     }
+    let state = app.state::<Shared>();
     if let Some(window) = app.get_webview_window("main") {
         match action {
             "hide" => dismiss(window, state),
             "show" | "stop" => {
                 if action == "stop" {
-                    stop(state);
+                    stop(app.clone());
                 }
                 let _ = window.unminimize();
                 let _ = window.show();
@@ -219,8 +314,19 @@ fn tray_action(app: &AppHandle, action: &str) {
 fn builder() -> tauri::Builder<tauri::Wry> {
     tauri::Builder::default()
         .manage(Shared::default())
+        .manage(Hearing::default())
         .invoke_handler(tauri::generate_handler![
-            snapshot, propose, decide, dismiss, drag, clear, stop
+            snapshot,
+            propose,
+            decide,
+            dismiss,
+            drag,
+            clear,
+            stop,
+            voice,
+            listen,
+            mute,
+            speak_replies
         ])
         .setup(|app| {
             // One assistant per user. The OS releases this empty file lock even after a crash.
@@ -239,13 +345,13 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             if !prepare_data() {
                 app.state::<Shared>().lock().unwrap().unavailable();
             } else if emergency_active() {
-                halt(app.state::<Shared>());
+                halt_all(app.handle());
             }
             let watcher = app.handle().clone();
             thread::spawn(move || loop {
                 thread::sleep(Duration::from_millis(50));
                 if emergency_active() {
-                    halt(watcher.state::<Shared>());
+                    halt_all(&watcher);
                     return;
                 }
             });

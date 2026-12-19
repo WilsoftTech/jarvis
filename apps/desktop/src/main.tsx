@@ -1,9 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 
 type Phase = "ready" | "review" | "running" | "answer" | "failed" | "stopped" | "unavailable";
 type Snapshot = [Phase, number, string];
+type Stage = "off" | "opening" | "wake" | "listening" | "speaking" | "closing";
+// Host-owned microphone state: stage, result serial, result kind, result text, speak replies.
+type Hearing = [Stage, number, "" | "question" | "reply" | "notice", string, boolean];
+
+const mic:Record<Stage,string> = {
+  off:"Mic off", opening:"Mic on · opening…", wake:"Mic on · say “Hey Jarvis”",
+  listening:"Mic on · speak now", speaking:"Mic off · speaking", closing:"Closing mic…"
+};
 
 function Signal({ busy }: { busy: boolean }) {
   return <svg aria-hidden="true" viewBox="-100 -100 200 200" className={busy ? "signal busy" : "signal"}>
@@ -32,6 +40,7 @@ const labels:Record<Phase,string> = {
 const guide = [
   {anchor:"header", title:"Move the assistant", hint:"Drag the JARVIS title to place the panel anywhere on your displays."},
   {anchor:"question", title:"Review before sending", hint:"Type a question below. Review shows the exact text before you approve or deny it."},
+  {anchor:"mic", title:"Talk to JARVIS", hint:"Talk opens the microphone for one turn. Say “Hey Jarvis”, wait, then speak. Questions land in the box for you to review. Mute closes it at once."},
   {anchor:"stop", title:"Stop a request", hint:"Emergency stop cancels this request, stops every JARVIS window and stays on until you clear it from a terminal."},
   {anchor:"close", title:"Keep JARVIS nearby", hint:"Dismiss clears your turn and hides the panel. Click the tray icon to bring it back."},
 ] as const;
@@ -43,6 +52,9 @@ function Assistant(){
   const [waiting,setWaiting]=useState(false);
   const [armed,setArmed]=useState<number|null>(null);
   const [step,setStep]=useState<number|null>(null);
+  const [hearing,setHearing]=useState<Hearing>(["off",0,"","",false]);
+  const applied=useRef(0);
+  const [stage,,heardKind,heardText,speakReplies]=hearing;
   const tip=step!==null && phase==="ready" ? guide[step] : null;
   useEffect(()=>{ if(phase!=="ready")setStep(null); },[phase]);
 
@@ -69,14 +81,21 @@ function Assistant(){
     async function poll(){
       try{
         const state=await invoke<Snapshot>("snapshot");
+        const heard=await invoke<Hearing>("voice");
         if(alive){
           setSnapshot(prev=>prev.every((v,i)=>v===state[i]) ? prev : state);
+          setHearing(prev=>prev.every((v,i)=>v===heard[i]) ? prev : heard);
           if(state[0]==="stopped") setDraft("");
+          // A dictated question only fills the box. Review is still the operator's click.
+          else if(heard[2]==="question" && heard[1]!==applied.current){
+            applied.current=heard[1];
+            setDraft(heard[3]);
+          }
         }
       }catch{if(alive)setError("Desktop connection unavailable.");}
       if(alive)timer=window.setTimeout(poll,200);
     }
-    function hide(){ if(document.hidden){ setStep(null); setDraft(""); setError(""); setSnapshot(["ready",0,""]); } }
+    function hide(){ if(document.hidden){ setStep(null); setDraft(""); setError(""); setSnapshot(["ready",0,""]); setHearing(h=>["off",h[1],"","",h[4]]); } }
     void poll();
     document.addEventListener("visibilitychange",hide);
     return ()=>{alive=false;clearTimeout(timer);document.removeEventListener("visibilitychange",hide);};
@@ -92,6 +111,13 @@ function Assistant(){
     finally{setWaiting(false);}
   }
   const canAsk=phase==="ready"||phase==="answer"||phase==="failed";
+  const live=stage!=="off";
+  const micOn=stage==="opening"||stage==="wake"||stage==="listening";
+  async function talk(){
+    setError("");
+    try{ if(!await invoke<boolean>("listen")) setError("The microphone is unavailable right now."); }
+    catch{ setError("Request failed. Check the desktop connection."); }
+  }
   return <main data-guide={tip?.anchor}>
     <header onMouseDown={e=>{if(e.button===0 && !(e.target as Element).closest("button"))void invoke("drag");}}>
       <strong>JARVIS</strong><span>WILSOFT LABS</span>
@@ -123,16 +149,27 @@ function Assistant(){
       </>}
     </section>
     <div aria-live="polite" className="error">{error}</div>
+    {!live && (heardKind==="reply"||heardKind==="notice") &&
+      <div aria-live="polite" className="heard">{heardKind==="reply"?"JARVIS said: ":""}{heardText}</div>}
     {canAsk && <form onSubmit={e=>{e.preventDefault(); if(!waiting && draft.trim())void act("propose",{question:draft});}}>
       <input aria-label="Ask JARVIS" placeholder="Ask JARVIS…" spellCheck={false} autoComplete="off" maxLength={1024} value={draft} onChange={e=>setDraft(e.target.value)}/>
       <button className="primary" disabled={waiting||!draft.trim()}>Review ↗</button>
     </form>}
+    {canAsk && <label className="speakToggle"><input type="checkbox" checked={speakReplies}
+      onChange={e=>void invoke("speak_replies",{on:e.target.checked})}/> Speak replies aloud</label>}
     {phase==="review" && <div className="actions">
       <button disabled={waiting} onClick={()=>act("decide",{id,approve:false})}>Deny</button>
       <button className="primary" disabled={waiting||armed!==id} onClick={()=>act("decide",{id,approve:true})}>Approve once</button>
     </div>}
     {phase==="running" && <button onClick={()=>act("clear")}>Cancel request</button>}
-    <footer><span>● &nbsp; Mic off</span><button disabled={phase==="stopped"} onClick={()=>act("stop")}>■ &nbsp; Emergency stop</button></footer>
+    <footer>
+      <div className="voice">
+        {live ? <button className="mic live" disabled={stage==="closing"} onClick={()=>void invoke("mute")}>■ Mute</button>
+          : <button className="mic" disabled={!canAsk} onClick={()=>void talk()}>🎙 Talk</button>}
+        <span className={micOn?"micOn":""} aria-live="polite">● {mic[stage]}</span>
+      </div>
+      <button className="stop" disabled={phase==="stopped"} onClick={()=>act("stop")}>■ &nbsp; Emergency stop</button>
+    </footer>
   </main>;
 }
 createRoot(document.getElementById("root")!).render(<Assistant/>);

@@ -51,7 +51,11 @@ The [voice panel](docs/phases/phase-07.md) starts muted. The operator enables a 
 
 ## Phase 08 desktop application
 
-The [Windows assistant](docs/phases/phase-08.md) embeds a React and TypeScript interface in Tauri 2. The native process holds the one-turn review, owns the tray and starts a private Python inference worker only on approval. The panel has no automation, voice or capture permissions. [ADR 010](docs/decisions/ADR-010.md) records the development layout and cancellation boundary.
+The [Windows assistant](docs/phases/phase-08.md) embeds a React and TypeScript interface in Tauri 2. The native process holds the one-turn review, owns the tray and starts a private Python inference worker only on approval. The panel has no automation or capture permissions. Phase 16 adds host-owned voice turns. [ADR 010](docs/decisions/ADR-010.md) records the development layout and cancellation boundary.
+
+## Phase 16 voice in the assistant
+
+The [assistant](docs/phases/phase-16.md) opens the microphone for one operator-started turn. The Rust host starts a private voice worker that reuses the Phase 07 speech adapter. Fixed commands are answered locally. Dictated questions only fill the question box and keep the Phase 08 review. Speech never approves. Mute, dismissal and the emergency stop close the device. [ADR 018](docs/decisions/ADR-018.md) records the boundary.
 
 ## Phase 09 visual overlays
 
@@ -63,7 +67,7 @@ The [engine](docs/phases/phase-10.md) coordinates screen, audio, reasoning and a
 
 ## Planned boundaries and flow
 
-The [15-phase roadmap](docs/ROADMAP.md) separates observation (02), authorized control (03) and visual interpretation (04). The supervised agent (05) dispatches actions through the policy gate. The diagram shows the target design. The current picker cannot execute actions.
+The [roadmap](docs/ROADMAP.md) separates observation (02), authorized control (03) and visual interpretation (04). The supervised agent (05) dispatches actions through the policy gate. The diagram shows the target design. The current picker cannot execute actions.
 
 ```mermaid
 flowchart TD

@@ -29,7 +29,13 @@ input::placeholder{color:#98adbf}
 .primary{background:#8ee6fc;color:#07192c}
 .actions button{flex:1}
 footer{margin-top:16px;justify-content:space-between;color:#93a7bf;font-size:13px}
-footer button{background:#311e2b;color:#ffabb7;padding:9px 13px}
+footer .stop{background:#311e2b;color:#ffabb7;padding:9px 13px}
+footer .voice{display:flex;align-items:center;gap:8px;min-width:0}
+footer .mic{background:#14324a;color:#a9f0ff;padding:9px 13px;white-space:nowrap}
+footer .mic.live{background:#5a1a26;color:#fff}
+footer .micOn{color:#ff8c9c;font-weight:600}
+.heard{color:#b9e9f5;font-size:13px;margin-bottom:8px}
+.speakToggle{display:flex;align-items:center;gap:6px;margin-top:8px;color:#93a7bf;font-size:13px}
 .error{color:#ffbac3;font-size:13px;margin-bottom:8px}
 header .guideToggle{font:600 13px "Segoe UI";padding:6px 10px;border:1px solid #375b72;color:#99eaff}
 .guideToggle+.dismiss{margin-left:0}
@@ -37,11 +43,11 @@ header .guideToggle{font:600 13px "Segoe UI";padding:6px 10px;border:1px solid #
 .tour{text-align:center}
 .tourNav{display:flex;gap:10px;justify-content:center;margin-top:18px}
 .tourNav button{padding:8px 20px;font-size:14px}
-[data-guide=header] strong,[data-guide=question] form,[data-guide=stop] footer button,[data-guide=close] .dismiss{
+[data-guide=header] strong,[data-guide=question] form,[data-guide=stop] footer .stop,[data-guide=mic] footer .mic,[data-guide=close] .dismiss{
   position:relative;outline:2px solid #67efff;outline-offset:4px;box-shadow:0 0 26px #23c8ed38
 }
 [data-guide=header] strong::after,[data-guide=question] form::after,
-[data-guide=stop] footer button::after,[data-guide=close] .dismiss::after{
+[data-guide=stop] footer .stop::after,[data-guide=mic] footer .mic::after,[data-guide=close] .dismiss::after{
   content:"";position:absolute;width:22px;height:27px;top:-28px;right:18%;
   background:#67efff;pointer-events:none;clip-path:polygon(0 100%,17% 0,41% 31%,88% 7%,100% 29%,53% 54%,69% 82%)
 }

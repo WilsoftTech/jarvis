@@ -1,0 +1,151 @@
+"""One desktop voice turn over private pipes. Started only by the desktop assistant.
+
+stdin carries one request line, then stays open. Closing it cancels the turn, which kills
+the speech child and releases the microphone. stdout carries short lines, one event each:
+
+    stage opening | wake | listening | speaking
+    question <transcript>   a dictated question for the operator to edit and review
+    reply <text>            a local command answer, also spoken
+    notice <text>           why the turn ended without a result
+
+Requests: `listen` opens the default microphone for one wake phrase and one utterance.
+`speak <text>` reads a reply aloud. `fixture <utterance>` and `render <text>` use generated
+audio and memory output instead of devices, for checks only. Nothing here sends text to a
+model, runs an action or writes audio or transcripts anywhere but the parent's pipe.
+"""
+
+import asyncio
+import string
+import sys
+import unicodedata
+from collections.abc import Awaitable, Callable
+from datetime import datetime
+from pathlib import Path
+from threading import Thread
+from typing import BinaryIO, Protocol
+
+from .. import emergency
+from .session import recognized, reply
+from .windows import SpeechError, operate
+
+REQUEST_BYTES = 2048
+QUESTION_CHARS = 1024
+SPOKEN_CHARS = 320
+WAKE = {"jarvis", "hey jarvis"}
+COMMANDS = {"hello", "what time is it", "what is the date", "help", "cancel"}
+
+
+class Speech(Protocol):
+    def __call__(
+        self, mode: str, ready: Callable[[], None], *, text: str = "", fixture: str | None = None
+    ) -> Awaitable[dict]: ...
+
+
+def clean(text: str, limit: int) -> str:
+    """One line of printable text, whitespace collapsed, cut to limit characters."""
+    kept = "".join(" " if unicodedata.category(c).startswith(("C", "Z")) else c for c in text)
+    return " ".join(kept.split())[:limit].rstrip()
+
+
+def command_of(heard: str) -> str:
+    """The fixed command a dictated phrase names, or an empty string."""
+    words = heard.casefold().strip(string.punctuation + " ").replace(",", "")
+    return words if words in COMMANDS else ""
+
+
+def parse(line: bytes) -> tuple[str, str]:
+    if not line.endswith(b"\n") or len(line) > REQUEST_BYTES:
+        raise ValueError
+    kind, _, text = line[:-1].decode("utf-8").partition(" ")
+    if kind == "listen" and not text:
+        return kind, ""
+    if kind in {"speak", "render", "fixture"} and text and text.isprintable():
+        return kind, text
+    raise ValueError
+
+
+async def turn(kind: str, text: str, emit: Callable[[str, str], None], speech: Speech) -> None:
+    if kind in {"speak", "render"}:
+        words = clean(text, SPOKEN_CHARS)
+        if not words:
+            raise ValueError
+        result = await speech(kind, lambda: emit("stage", "speaking"), text=words)
+        if result.get("done") is not True:
+            raise SpeechError
+        return
+    fixture = text if kind == "fixture" else None
+    emit("stage", "opening")
+    wake = await speech(
+        "wake", lambda: emit("stage", "wake"), fixture=None if fixture is None else "Hey Jarvis"
+    )
+    if recognized(wake, 0.75).casefold() not in WAKE:
+        emit("notice", "Wake phrase not recognized.")
+        return
+    emit("stage", "opening")
+    result = await speech("dictate", lambda: emit("stage", "listening"), fixture=fixture)
+    heard = clean(recognized(result, 0.5), QUESTION_CHARS)
+    if not heard:
+        emit("notice", "Nothing clear was heard.")
+        return
+    command = command_of(heard)
+    if command == "cancel":
+        emit("notice", "Cancelled.")
+        return
+    if not command:
+        emit("question", heard)
+        return
+    answer = reply(command, datetime.now())
+    emit("reply", answer)
+    mode = "speak" if fixture is None else "render"
+    spoken = await speech(mode, lambda: emit("stage", "speaking"), text=answer)
+    if spoken.get("done") is not True:
+        raise SpeechError
+
+
+async def serve(
+    source: BinaryIO,
+    sink: BinaryIO,
+    speech: Speech = operate,
+    flag: Path | None = None,
+) -> None:
+    """Run one request. Raises on invalid input, a device failure, stop or cancellation."""
+    emergency.require_clear(flag)
+    kind, text = parse(source.readline(REQUEST_BYTES))
+
+    def emit(event: str, value: str) -> None:
+        sink.write(f"{event} {value}\n".encode())
+        sink.flush()
+
+    loop = asyncio.get_running_loop()
+    work = asyncio.ensure_future(emergency.guarded(turn(kind, text, emit, speech), flag))
+
+    def watch() -> None:
+        source.read(1)
+        if not loop.is_closed():
+            try:
+                loop.call_soon_threadsafe(work.cancel)
+            except RuntimeError:
+                return
+
+    Thread(target=watch, daemon=True).start()
+    await work
+
+
+def main() -> None:
+    if sys.platform != "win32":
+        raise SystemExit(1)
+    try:
+        asyncio.run(serve(sys.stdin.buffer.raw, sys.stdout.buffer))
+    except (
+        asyncio.CancelledError,
+        emergency.EmergencyActive,
+        SpeechError,
+        TimeoutError,
+        ValueError,
+        OSError,
+    ):
+        raise SystemExit(1) from None
+
+
+if __name__ == "__main__":
+    main()

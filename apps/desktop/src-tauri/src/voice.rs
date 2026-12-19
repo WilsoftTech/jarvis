@@ -1,0 +1,251 @@
+//! The assistant's microphone and speaker. One worker turn at a time, never re-armed.
+//!
+//! The host owns this state, so the indicator reflects the worker and not the view. Closing
+//! the worker's stdin cancels its turn and releases the device. A muted or stopped turn is
+//! shown as closing until the worker exits, and its later output is ignored.
+use std::process::ChildStdin;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Stage {
+    Off,
+    Opening,
+    Wake,
+    Listening,
+    Speaking,
+    Closing,
+}
+
+impl Stage {
+    fn name(self) -> &'static str {
+        match self {
+            Stage::Off => "off",
+            Stage::Opening => "opening",
+            Stage::Wake => "wake",
+            Stage::Listening => "listening",
+            Stage::Speaking => "speaking",
+            Stage::Closing => "closing",
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Voice {
+    serial: u32,
+    stage: Option<Stage>,
+    pipe: Option<ChildStdin>,
+    kind: &'static str,
+    text: String,
+    stopped: bool,
+    pub speak_replies: bool,
+}
+
+/// What a worker line means, or None for anything outside the protocol.
+pub fn parse(line: &str) -> Option<(&'static str, &str)> {
+    let (event, value) = line.split_once(' ')?;
+    if value.is_empty() || value.len() > 1024 || value.chars().any(char::is_control) {
+        return None;
+    }
+    let event = match event {
+        "stage" => {
+            return ["opening", "wake", "listening", "speaking"]
+                .into_iter()
+                .find(|s| *s == value)
+                .map(|s| ("stage", s))
+        }
+        "question" => "question",
+        "reply" => "reply",
+        "notice" => "notice",
+        _ => return None,
+    };
+    Some((event, value))
+}
+
+impl Voice {
+    fn stage(&self) -> Stage {
+        self.stage.unwrap_or(Stage::Off)
+    }
+
+    /// (stage, serial of the latest result, result kind, result text, speak replies).
+    pub fn snapshot(&self) -> (&'static str, u32, &'static str, String, bool) {
+        (
+            self.stage().name(),
+            self.serial,
+            self.kind,
+            self.text.clone(),
+            self.speak_replies,
+        )
+    }
+
+    pub fn idle(&self) -> bool {
+        self.stage() == Stage::Off && !self.stopped
+    }
+
+    /// Starts one worker turn if the device is free. `start` gets the turn's serial.
+    pub fn begin(&mut self, start: impl FnOnce(u32) -> Option<ChildStdin>) -> Option<u32> {
+        if !self.idle() {
+            return None;
+        }
+        self.serial += 1;
+        self.kind = "";
+        self.text.clear();
+        self.pipe = start(self.serial);
+        if self.pipe.is_some() {
+            self.stage = Some(Stage::Opening);
+            Some(self.serial)
+        } else {
+            self.kind = "notice";
+            self.text = "Voice unavailable. Check English speech and audio devices.".into();
+            None
+        }
+    }
+
+    /// Applies one worker line. Output of an old, muted or stopped turn is ignored.
+    pub fn update(&mut self, serial: u32, line: &str) {
+        if serial != self.serial || self.pipe.is_none() || self.stage() == Stage::Closing {
+            return;
+        }
+        match parse(line) {
+            Some(("stage", name)) => {
+                self.stage = Some(match name {
+                    "wake" => Stage::Wake,
+                    "listening" => Stage::Listening,
+                    "speaking" => Stage::Speaking,
+                    _ => Stage::Opening,
+                })
+            }
+            Some((kind, text)) => {
+                self.kind = kind;
+                self.text = text.to_owned();
+            }
+            None => self.close(),
+        }
+    }
+
+    /// The worker exited. A failure with no result explains itself.
+    pub fn ended(&mut self, serial: u32, success: bool) {
+        if serial != self.serial {
+            return;
+        }
+        let muted = self.stage() == Stage::Closing;
+        self.pipe = None;
+        self.stage = Some(Stage::Off);
+        if !success && !muted && self.kind.is_empty() {
+            self.kind = "notice";
+            self.text = "Voice turn ended. Check English speech, devices or try again.".into();
+        }
+    }
+
+    // Dropping the only write end signals EOF to the worker's cancellation watcher.
+    fn close(&mut self) {
+        if self.pipe.take().is_some() {
+            self.stage = Some(Stage::Closing);
+        }
+    }
+
+    pub fn mute(&mut self) {
+        self.close();
+    }
+
+    /// Latched until restart, like the assistant's own stop.
+    pub fn stop(&mut self) {
+        self.close();
+        self.stopped = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::{Command, Stdio};
+
+    // A real pipe write end, from a short-lived child that only waits for stdin to close.
+    fn pipe() -> ChildStdin {
+        Command::new("cmd")
+            .args(["/C", "more"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap()
+            .stdin
+            .take()
+            .unwrap()
+    }
+
+    #[test]
+    fn protocol_is_an_allowlist() {
+        assert_eq!(parse("stage wake"), Some(("stage", "wake")));
+        assert_eq!(parse("question How far?"), Some(("question", "How far?")));
+        for line in [
+            "stage recording",
+            "question",
+            "question ",
+            "run notepad",
+            "reply a\u{7}b",
+            "STAGE wake",
+        ] {
+            assert_eq!(parse(line), None, "{line}");
+        }
+        assert_eq!(parse(&format!("notice {}", "x".repeat(1025))), None);
+    }
+
+    #[test]
+    fn one_turn_reports_its_result_and_closes() {
+        let mut v = Voice::default();
+        assert_eq!(v.snapshot().0, "off");
+        let id = v.begin(|_| Some(pipe())).unwrap();
+        assert!(v.begin(|_| panic!("second turn")).is_none());
+        v.update(id, "stage wake");
+        assert_eq!(v.snapshot().0, "wake");
+        v.update(id, "question How many days are in a week");
+        v.update(id + 1, "question forged");
+        v.ended(id, true);
+        assert_eq!(
+            v.snapshot(),
+            (
+                "off",
+                id,
+                "question",
+                "How many days are in a week".into(),
+                false
+            )
+        );
+        assert!(v.idle());
+    }
+
+    #[test]
+    fn mute_closes_and_ignores_late_output() {
+        let mut v = Voice::default();
+        let id = v.begin(|_| Some(pipe())).unwrap();
+        v.update(id, "stage listening");
+        v.mute();
+        assert_eq!(v.snapshot().0, "closing");
+        assert!(v.begin(|_| panic!("device still closing")).is_none());
+        v.update(id, "question too late");
+        v.ended(id, false);
+        assert_eq!(v.snapshot().0, "off");
+        assert_eq!(v.snapshot().2, "");
+    }
+
+    #[test]
+    fn unknown_output_closes_the_turn() {
+        let mut v = Voice::default();
+        let id = v.begin(|_| Some(pipe())).unwrap();
+        v.update(id, "click submit");
+        assert_eq!(v.snapshot().0, "closing");
+        v.ended(id, false);
+        assert_eq!(v.snapshot().2, "");
+    }
+
+    #[test]
+    fn stop_is_latched_and_failures_explain() {
+        let mut v = Voice::default();
+        assert!(v.begin(|_| None).is_none());
+        assert_eq!(v.snapshot().2, "notice");
+        let id = v.begin(|_| Some(pipe())).unwrap();
+        v.ended(id, false);
+        assert_eq!(v.snapshot().2, "notice");
+        v.stop();
+        assert!(!v.idle());
+        assert!(v.begin(|_| panic!("stopped")).is_none());
+    }
+}

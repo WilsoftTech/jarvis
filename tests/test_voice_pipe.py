@@ -1,0 +1,188 @@
+"""Desktop voice worker protocol. Fake speech only: no devices, Windows children or models."""
+
+import asyncio
+import io
+import os
+
+import pytest
+
+from apps.backend import emergency
+from apps.backend.voice.pipe import clean, command_of, parse, serve, turn
+from apps.backend.voice.windows import SpeechError
+
+
+class FakeSpeech:
+    def __init__(self, heard="How many days are in a week", wake="Hey Jarvis", confidence=0.9):
+        self.heard, self.wake, self.confidence = heard, wake, confidence
+        self.calls = []
+
+    async def __call__(self, mode, ready, *, text="", fixture=None):
+        self.calls.append((mode, text, fixture))
+        ready()
+        if mode in {"speak", "render"}:
+            return {"done": True}
+        phrase = self.wake if mode == "wake" else self.heard
+        return {"text": phrase, "confidence": self.confidence}
+
+
+def run(kind, text, speech):
+    events = []
+    asyncio.run(turn(kind, text, lambda *e: events.append(e), speech))
+    return events
+
+
+def test_question_is_returned_for_review_and_never_spoken_or_answered():
+    speech = FakeSpeech()
+    events = run("listen", "", speech)
+    assert events == [
+        ("stage", "opening"),
+        ("stage", "wake"),
+        ("stage", "opening"),
+        ("stage", "listening"),
+        ("question", "How many days are in a week"),
+    ]
+    assert [c[0] for c in speech.calls] == ["wake", "dictate"]
+    assert all(fixture is None for *_, fixture in speech.calls)
+
+
+@pytest.mark.parametrize("heard", ["What time is it?", "hello.", "Help"])
+def test_fixed_commands_are_answered_and_spoken_locally(heard):
+    speech = FakeSpeech(heard)
+    events = run("listen", "", speech)
+    assert events[-2][0] == "reply" and events[-1] == ("stage", "speaking")
+    assert speech.calls[-1] == ("speak", events[-2][1], None)
+
+
+def test_fixture_uses_generated_audio_and_memory_output():
+    speech = FakeSpeech("what is the date")
+    run("fixture", "what is the date", speech)
+    assert [(m, f) for m, _, f in speech.calls] == [
+        ("wake", "Hey Jarvis"),
+        ("dictate", "what is the date"),
+        ("render", None),
+    ]
+
+
+@pytest.mark.parametrize(
+    "speech,notice",
+    [
+        (FakeSpeech(wake="Jarvis please delete"), "Wake phrase not recognized."),
+        (FakeSpeech(wake="Jarvis", confidence=0.6), "Wake phrase not recognized."),
+        (FakeSpeech(heard="  "), "Nothing clear was heard."),
+        (FakeSpeech(heard="Cancel."), "Cancelled."),
+    ],
+)
+def test_turns_without_a_result_end_with_a_notice(speech, notice):
+    assert run("listen", "", speech)[-1] == ("notice", notice)
+    assert not any(m in {"speak", "render"} for m, *_ in speech.calls)
+
+
+def test_transcripts_and_replies_are_one_bounded_printable_line():
+    assert clean("a\nb\tc\x00d\u2028e  f", 1024) == "a b c d e f"
+    assert len(clean("word " * 400, 320)) <= 320
+    # Recognized text with control characters is refused, never forwarded.
+    assert run("listen", "", FakeSpeech(heard="x\r\ny"))[-1] == (
+        "notice",
+        "Nothing clear was heard.",
+    )
+    question = run("listen", "", FakeSpeech(heard="tab\u00a0spaced\u2003words"))[-1]
+    assert question == ("question", "tab spaced words")
+    assert command_of("Please delete my files") == ""
+    assert command_of("What time is it?") == "what time is it"
+
+
+def test_speak_reads_at_most_320_characters_of_a_cleaned_reply():
+    speech = FakeSpeech()
+    assert run("speak", "Line one\nline two " + "z" * 600, speech) == [("stage", "speaking")]
+    mode, text, _ = speech.calls[0]
+    assert mode == "speak" and text.startswith("Line one line two") and len(text) <= 320
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        b"listen",
+        b"listen now\n",
+        b"speak\n",
+        b"speak a\x00b\n",
+        b"fixture \n",
+        b"type hello\n",
+        b"\xff\n",
+        b"speak " + b"x" * 2100 + b"\n",
+    ],
+)
+def test_invalid_requests_are_refused_before_any_device_opens(line):
+    with pytest.raises(ValueError):
+        parse(line)
+
+
+def test_unknown_speech_result_fails_closed():
+    class Broken(FakeSpeech):
+        async def __call__(self, mode, ready, *, text="", fixture=None):
+            ready()
+            return {}
+
+    with pytest.raises(SpeechError):
+        run("speak", "hello", Broken())
+
+
+def test_serve_writes_only_protocol_lines(tmp_path):
+    sink = io.BytesIO()
+    read, write = os.pipe()
+    with os.fdopen(read, "rb", buffering=0) as source, os.fdopen(write, "wb", 0) as writer:
+        writer.write(b"listen\n")
+        asyncio.run(serve(source, sink, FakeSpeech(), tmp_path / "emergency.stop"))
+    lines = sink.getvalue().decode().splitlines()
+    assert lines[-1] == "question How many days are in a week"
+    assert all(line.split(" ", 1)[0] in {"stage", "question"} for line in lines)
+
+
+def test_closing_stdin_cancels_an_open_microphone(tmp_path):
+    async def exercise():
+        read, write = os.pipe()
+        listening = asyncio.Event()
+
+        class Hang(FakeSpeech):
+            async def __call__(self, mode, ready, *, text="", fixture=None):
+                ready()
+                listening.set()
+                await asyncio.Event().wait()
+
+        with os.fdopen(read, "rb", buffering=0) as reader, os.fdopen(write, "wb", 0) as writer:
+            writer.write(b"listen\n")
+            work = asyncio.create_task(serve(reader, io.BytesIO(), Hang(), tmp_path / "stop"))
+            await asyncio.wait_for(listening.wait(), 2)
+            writer.close()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(work, 2)
+
+    asyncio.run(exercise())
+
+
+def test_the_shared_stop_refuses_and_interrupts_a_turn(tmp_path):
+    flag = tmp_path / "emergency.stop"
+    emergency.trigger(flag)
+    speech = FakeSpeech()
+    with pytest.raises(emergency.EmergencyActive):
+        asyncio.run(serve(io.BytesIO(b"listen\n"), io.BytesIO(), speech, flag))
+    assert not speech.calls
+    emergency.clear(flag)
+
+    async def exercise():
+        read, write = os.pipe()
+
+        class Hang(FakeSpeech):
+            async def __call__(self, mode, ready, *, text="", fixture=None):
+                ready()
+                emergency.trigger(flag)
+                await asyncio.Event().wait()
+
+        with os.fdopen(read, "rb", buffering=0) as reader, os.fdopen(write, "wb", 0) as writer:
+            writer.write(b"listen\n")
+            loop = asyncio.get_running_loop()
+            start = loop.time()
+            with pytest.raises(emergency.EmergencyActive):
+                await asyncio.wait_for(serve(reader, io.BytesIO(), Hang(), flag), 2)
+            assert loop.time() - start < 0.25
+
+    asyncio.run(exercise())

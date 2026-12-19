@@ -25,6 +25,7 @@ ENTRY_POINTS = [
     "agent/__main__.py",
     "browser/__main__.py",
     "voice/__main__.py",
+    "voice/pipe.py",
     "perception/__main__.py",
     "tools/__main__.py",
     "memory/__main__.py",

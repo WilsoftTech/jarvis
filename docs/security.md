@@ -76,6 +76,10 @@ The trusted embedded UI can propose one question and decide its current review. 
 
 The worker receives the question on stdin. Dismissal, cancellation, emergency stop and exit close the pipe. Old replies cannot update a later turn. Emergency stop latches the shared stop for every JARVIS process until the operator clears it, and the assistant also stops when another process latches it. It cannot recall a question already sent to Ollama or stop a separately launched panel. No transcript database is created. Windows and WebView2 may retain profile data and the host creates an empty per-user instance lock.
 
+## Voice in the desktop assistant
+
+Only the Talk button starts a turn, and only while the panel is visible and ready. The Rust host chooses the worker request. The view cannot choose a request, a device or test audio. Worker output must match four line types with bounded printable text, or the turn closes. Output from a muted, stopped or earlier turn is discarded. A dictated question fills the editable box only and needs the usual review and click. Speech cannot approve and has no route to an executor. Mute, Esc, dismissal, exit and the emergency stop close the worker's input, which kills the speech child and releases the device. The worker also watches the shared stop. The indicator shows the microphone as open until the worker exits. Replies are read aloud only when the operator turns that on in this run. The Phase 07 consent and privacy rules apply: no audio or transcript files, no logged content, and bystanders may hear replies.
+
 ## Background automation
 
 Scheduled jobs can only show reminders or count search matches in an approved workspace. They cannot write files, control the desktop, call connectors or contact the model. Adding a job or restoring its permission needs an interactive terminal review. Each run rechecks a digest of the approved job, the workspace path, pause, quiet hours, stop and cancellation, and any mismatch is denied. Runs are claimed before dispatch and never repeated after a crash. Only the operator can start the runner, which holds an instance lock and registers nothing at startup. The database holds reminder text and search queries in plain form. Logs and run history do not. Local programs that can write the data folder remain trusted not to delete jobs. Toasts may be visible to anyone near the screen.
@@ -90,7 +94,7 @@ The installer is per user and needs no elevation. It downloads nothing, and the 
 
 Data lives in `%LOCALAPPDATA%\com.wilsoftlabs.jarvis`. Backups there hold the same plain-text memory, job and connector data as the live stores, and are never deleted automatically. Deleting data on uninstall removes them. A restore needs the shared stop latched and an interactive confirmation, and saves the replaced data first. Local programs running as the user can read, change or delete all of it.
 
-## Mandatory invariants across all 15 phases
+## Mandatory invariants across all phases
 
 The [roadmap](ROADMAP.md) places consent checks before screen capture in Phase 02 and authorization and emergency cancellation before computer control in Phase 03. Apply them to every later action channel. Phase 14 evaluates enforcement and reliability before the Phase 15 release.
 

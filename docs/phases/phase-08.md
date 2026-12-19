@@ -22,7 +22,7 @@ Use `-BuildOnly` to skip opening the assistant. For subsequent launches without 
 - **Approve once** sends the approved question to local inference. The provider deadline is 90 seconds. **Cancel request** releases the session and discards late answers.
 - Esc, the close button and **Dismiss** clear the active turn and hide the window. Click the tray icon or use **Open JARVIS** to restore it.
 - **Emergency stop** from the panel or tray cancels the turn and locks this assistant. Use **Exit JARVIS** from the tray and relaunch to resume. Only one instance per Windows user can hold the lock.
-- Voice, browser, perception and control remain separate utilities. No automatic startup, overlays, global shortcuts or persistent chat history are added.
+- Browser, perception and control remain separate utilities. [Phase 16](phase-16.md) adds voice turns to this panel. No automatic startup, overlays, global shortcuts or persistent chat history are added.
 
 ## Verification
 

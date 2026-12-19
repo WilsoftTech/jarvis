@@ -36,7 +36,11 @@ fn exercise(app: &AppHandle) {
     tray_action(app, "show");
     until("reopened", || window.is_visible().unwrap());
     println!("Tray registered, dismissed and restored");
-    for action in ["Deny", "Approve once", "Approve once"] {
+    exercise_voice(app, &window);
+    for (round, action) in ["Deny", "Approve once", "Approve once"]
+        .into_iter()
+        .enumerate()
+    {
         window.eval(r#"{
             const timer=setInterval(()=>{
                 const input=document.querySelector("input");
@@ -57,14 +61,39 @@ fn exercise(app: &AppHandle) {
         if action == "Deny" {
             until("denied", || status() == "ready");
             println!("Denied from React");
-        } else if app.state::<Shared>().lock().unwrap().snapshot().1 == 2 {
+        } else if round == 1 {
             until("reply", || matches!(status(), "answer" | "failed"));
             assert_eq!(status(), "answer");
             println!("Approved, received local reply");
         } else {
             until("active", || status() == "running");
+            // An open microphone closes with the emergency stop too.
+            let voice = || app.state::<Hearing>().lock().unwrap().snapshot();
+            assert!(hear(app, "fixture what is the date"));
+            let opened = Instant::now();
+            while !matches!(voice().0, "wake" | "listening") {
+                assert!(
+                    opened.elapsed() < Duration::from_secs(25),
+                    "Microphone never opened"
+                );
+                thread::sleep(Duration::from_millis(2));
+            }
+            let start = Instant::now();
             tray_action(app, "stop");
             assert_eq!(status(), "stopped");
+            while voice().0 != "off" {
+                assert!(
+                    start.elapsed() < Duration::from_secs(5),
+                    "Microphone stayed open"
+                );
+                thread::sleep(Duration::from_millis(2));
+            }
+            assert_eq!(voice().2, "");
+            println!(
+                "Emergency stop released the voice worker in {} ms",
+                start.elapsed().as_millis()
+            );
+            assert!(!hear(app, "fixture hello"));
             let flag = emergency_flag().unwrap();
             assert!(flag.exists() && emergency_active());
             // Clear the shared stop this check raised, as the operator would.
@@ -72,6 +101,99 @@ fn exercise(app: &AppHandle) {
             println!("Stopped during inference and latched the shared stop");
         }
     }
+}
+
+fn click(window: &WebviewWindow, label: &str) {
+    window
+        .eval(format!(
+            r#"{{
+            const timer=setInterval(()=>{{
+                const btn=[...document.querySelectorAll("button")].find(b=>b.textContent.startsWith("{label}"));
+                if(btn && !btn.disabled){{clearInterval(timer);btn.click();}}
+            }},100);
+        }}"#
+        ))
+        .unwrap();
+}
+
+// Windows speech with generated audio and memory output. The microphone and speakers stay closed.
+fn exercise_voice(app: &AppHandle, window: &WebviewWindow) {
+    let heard = || app.state::<Hearing>().lock().unwrap().snapshot();
+    let session = || app.state::<Shared>().lock().unwrap().snapshot();
+    assert!(hear(app, "fixture what time is it"));
+    assert!(!hear(app, "fixture hello"), "one turn at a time");
+    until("spoken command", || heard().0 == "off");
+    assert_eq!(heard().2, "reply");
+    assert!(heard().3.starts_with("The time is"));
+    println!("Spoken command answered locally: {}", heard().3);
+
+    assert!(hear(app, "fixture how many days are in a week"));
+    until("transcript", || heard().0 == "off");
+    assert_eq!(heard().2, "question");
+    // The view places the transcript in the question box. Only Review proposes it.
+    thread::sleep(Duration::from_millis(600));
+    assert_eq!(session().0, "ready");
+    click(window, "Review");
+    until("review", || session().0 == "review");
+    assert_eq!(session().2, heard().3);
+    click(window, "Deny");
+    until("denied", || session().0 == "ready");
+    println!("Dictated question placed for review, then denied");
+
+    for (request, stages) in [
+        (
+            "fixture what is the date".to_string(),
+            ["wake", "listening"],
+        ),
+        (
+            format!("render {}", "Interrupted reply. ".repeat(15)),
+            ["speaking", "speaking"],
+        ),
+    ] {
+        assert!(hear(app, &request));
+        // Generated audio passes the listening stages quickly, so poll tightly.
+        let begun = Instant::now();
+        while !stages.contains(&heard().0) {
+            assert!(
+                begun.elapsed() < Duration::from_secs(25),
+                "Timed out at {stages:?}"
+            );
+            thread::sleep(Duration::from_millis(2));
+        }
+        let stage = heard().0;
+        let start = Instant::now();
+        app.state::<Hearing>().lock().unwrap().mute();
+        while heard().0 != "off" {
+            assert!(
+                start.elapsed() < Duration::from_secs(5),
+                "Worker kept the device"
+            );
+            thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(heard().2, "", "a muted turn reports nothing");
+        println!(
+            "Muted while {stage}; worker exited in {} ms",
+            start.elapsed().as_millis()
+        );
+    }
+    // The panel's own Mute button, then Esc dismissal, each end a turn. Left alone, this turn
+    // takes over two seconds and ends with a spoken reply, so an empty result proves the mute.
+    for how in ["button", "escape"] {
+        assert!(hear(app, "fixture what is the date"));
+        if how == "button" {
+            click(window, "■ Mute");
+        } else {
+            window
+                .eval(r#"window.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}))"#)
+                .unwrap();
+        }
+        until("released", || heard().0 == "off");
+        assert_eq!(heard().2, "");
+        println!("Panel {how} ended a voice turn");
+    }
+    until("hidden", || !window.is_visible().unwrap());
+    tray_action(app, "show");
+    until("reopened", || window.is_visible().unwrap());
 }
 
 #[test]

@@ -1,6 +1,6 @@
 # JARVIS engineering roadmap
 
-**15 phases · 15 implementations complete**
+**16 phases · 16 implementations complete**
 
 Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately.
 
@@ -21,10 +21,11 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [13 · Proactive automation](phases/phase-13.md) | 100% complete | Approved reminders and read-only workspace checks on once, interval, daily and file-change triggers. Separate runner processes ran a once job exactly once across a restart and refused a second runner. A crash-interrupted claim was not repeated. Global and per-job pause, quiet hours, cancellation and revoked permission held jobs, and one real Windows toast was accepted. Runs only while the terminal runner is active. Toast visibility not checked by a person. |
 | [14 · Performance and security](phases/phase-14.md) | 100% complete | All ten agreed budgets met on the development machine, after shortening memory vectors and reusing job store connections. One shared emergency stop latched across processes and restarts: real panels, CLIs and the runner refused to start, running processes stopped within 250 ms, and work resumed only after clearing. Denial, revocation, recovery, redaction and stop audited across every path, with a static audit test. Desktop assistant stop not run live. Voice and picker halts not checked by hand. |
 | [15 · Production release](phases/phase-15.md) | 100% complete | Signed per-user installer, integrity check, versioned data with backups and guarded restore. Clean install, upgrade, rollback, newer-data refusal and both uninstall choices passed 40 of 40 checks in a fresh offline Windows Sandbox. All six agreed release budgets and the Phase 14 budgets met on mains power on the reference machine, not reliably on battery. Test-signed only. |
+| [16 · Voice in the assistant](phases/phase-16.md) | 100% complete | One operator-started turn in the Tauri panel with generated audio: a spoken command answered locally, a dictated question placed for review and denied, and mute, Esc and the emergency stop releasing the worker within 55 ms once the device was open. Phase 14 budgets met. Physical microphone and speakers, and the release build, not checked. |
 
 ## Proposed, not approved
 
-[Voice and application control in the desktop assistant](proposals/voice-and-app-control.md) proposes Phase 16 (voice in the assistant) and Phase 17 (approved application control). Neither has started. Each needs explicit operator approval.
+[Voice and application control in the desktop assistant](proposals/voice-and-app-control.md) proposed Phases 16 and 17. Phase 16 was approved and is complete. Phase 17 (approved application control) has not started and needs explicit operator approval.
 
 ## Engineering objectives
 
@@ -45,6 +46,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | 13 | Proactive automation | Support scheduled tasks, workflow triggers, notifications and opt-in background operations. | Run a scheduled job once across restart. Respect pause, quiet hours, cancellation and revoked permissions. |
 | 14 | Performance and security | Optimize latency and resource use, audit permission enforcement and improve reliability. | Compare measurements with agreed budgets. Test denial, revocation, recovery, redaction and emergency stop across execution paths. |
 | 15 | Production release | Deliver a signed Windows installer, evaluation benchmarks, deployment guidance, upgrades and rollback. | Run release benchmarks on supported hardware and verify clean install, upgrade, rollback and uninstall on a fresh Windows system. |
+| 16 | Voice in the assistant | Open the microphone for one turn from the desktop assistant. Answer fixed commands locally and place dictated questions in the reviewed question box. Optionally speak replies. | Complete a turn with generated audio in the real panel. Prove transcripts never skip review, and that mute, dismissal and emergency stop release the device. Keep the Phase 14 budgets. |
 
 ## Requirements across all phases
 
