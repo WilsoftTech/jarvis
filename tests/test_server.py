@@ -18,6 +18,7 @@ import uvicorn
 from apps.backend.core.config import Settings
 from apps.backend.core.logging import configure_logging
 from apps.backend.main import create_app, main
+from apps.backend.version import VERSION
 
 
 @pytest.fixture(autouse=True)
@@ -141,7 +142,7 @@ async def exercise(server):
                 if code == 200:
                     assert response.json() == {
                         "name": "JARVIS",
-                        "version": "0.1.0",
+                        "version": VERSION,
                         "environment": "test",
                         "phase": 2,
                         "status": "running",
@@ -154,7 +155,7 @@ async def exercise(server):
                 assert response.json() == {
                     "status": "healthy",
                     "service": "jarvis",
-                    "version": "0.1.0",
+                    "version": VERSION,
                 }
     finally:
         server.should_exit = True

@@ -1,11 +1,14 @@
 import os
 import re
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal
 
 from dotenv.parser import parse_stream
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from ..version import VERSION
 
 
 class ConfigurationError(ValueError):
@@ -20,7 +23,7 @@ class _Values(BaseModel):
     )
 
     app_name: str = Field(default="JARVIS", min_length=1, max_length=64)
-    app_version: str = Field(default="0.1.0", pattern=r"^\d+\.\d+\.\d+$")
+    app_version: str = Field(default=VERSION, pattern=r"^\d+\.\d+\.\d+$")
     app_env: Literal["development", "test", "production"] = "development"
     app_host: Literal["127.0.0.1", "::1"] = "127.0.0.1"
     app_port: int = Field(default=8765, ge=1, le=65535)
@@ -69,7 +72,28 @@ def _read_file(path: Path) -> dict:
     return _Values.model_validate(values).model_dump(exclude_unset=True)
 
 
-DEFAULT_FILE = Path(__file__).resolve().parents[3] / ".env"
+CODE_ROOT = Path(__file__).resolve().parents[3]
+BUNDLE_ID = "com.wilsoftlabs.jarvis"
+# Present only in an installed release. Written by scripts/build_release.py.
+RELEASE_MANIFEST = "release.json"
+
+
+def resolve_home(code_root: Path = CODE_ROOT, environ: Mapping[str, str] = os.environ) -> Path:
+    """The folder holding .env and data/: the checkout, or the per-user folder when installed.
+
+    The installer replaces program files on upgrade and rollback. Keeping data outside them
+    means neither touches it, and the uninstaller removes it only when the user asks.
+    """
+    if not (code_root / RELEASE_MANIFEST).is_file():
+        return code_root
+    base = environ.get("LOCALAPPDATA", "")
+    if not base or not Path(base).is_absolute():
+        raise RuntimeError("An installed JARVIS needs LOCALAPPDATA to be an absolute path")
+    return Path(base) / BUNDLE_ID
+
+
+HOME = resolve_home()
+DEFAULT_FILE = HOME / ".env"
 
 
 class Settings(BaseSettings, _Values):

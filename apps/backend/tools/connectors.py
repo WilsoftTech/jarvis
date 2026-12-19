@@ -20,6 +20,7 @@ from pathlib import Path
 from time import monotonic
 from typing import Self
 
+from ..version import VERSION
 from .policy import Approver, Operation, OutOfScope, ToolGate, Unsupported
 from .workspace import Workspace, sha256
 
@@ -154,7 +155,7 @@ def _check_arguments(arguments: object, schema: dict) -> None:
 class Connector:
     """One running server. Use as a context manager so the process always ends."""
 
-    def __init__(self, spec: Spec, gate: ToolGate, *, app_version: str = "0.1.0") -> None:
+    def __init__(self, spec: Spec, gate: ToolGate, *, app_version: str = VERSION) -> None:
         self.spec = spec
         self.gate = gate
         self.app_version = app_version

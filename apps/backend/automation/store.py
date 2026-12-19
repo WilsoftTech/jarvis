@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Self
 
 from ..tools.policy import Unsupported
+from ..version import VERSION
 from .actions import Action, grant_digest
 from .schedule import Trigger, first_due, parse_clock
 
@@ -155,7 +156,7 @@ def _json(value: dict) -> str:
 
 class JobStore:
     def __init__(
-        self, path: Path, *, app_version: str = "0.1.0", clock: Callable[[], float] = time.time
+        self, path: Path, *, app_version: str = VERSION, clock: Callable[[], float] = time.time
     ) -> None:
         self.path = Path(path)
         self.app_version = app_version

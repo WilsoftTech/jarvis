@@ -1,8 +1,8 @@
 # JARVIS engineering roadmap
 
-**15 phases · 14 implementations complete · Phase 15 is next**
+**15 phases · 14 implementations complete · Phase 15 in progress**
 
-Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately. Phase 15 remains planned.
+Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately. Phase 15 waits for its fresh-system acceptance check.
 
 | Phase | Implementation | Verification scope |
 |---|---|---|
@@ -20,6 +20,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [12 · Professional tools](phases/phase-12.md) | 100% complete | Reversible Excel, Word, PDF, code and file tasks on fixtures, read-only Git, and denial of out-of-scope paths, unapproved or stale edits and unapproved connector transfers to a fixture MCP server. Edited Office fixtures opened in Microsoft Excel and Word. Operator driven only. No live third-party connector tested. |
 | [13 · Proactive automation](phases/phase-13.md) | 100% complete | Approved reminders and read-only workspace checks on once, interval, daily and file-change triggers. Separate runner processes ran a once job exactly once across a restart and refused a second runner. A crash-interrupted claim was not repeated. Global and per-job pause, quiet hours, cancellation and revoked permission held jobs, and one real Windows toast was accepted. Runs only while the terminal runner is active. Toast visibility not checked by a person. |
 | [14 · Performance and security](phases/phase-14.md) | 100% complete | All ten agreed budgets met on the development machine, after shortening memory vectors and reusing job store connections. One shared emergency stop latched across processes and restarts: real panels, CLIs and the runner refused to start, running processes stopped within 250 ms, and work resumed only after clearing. Denial, revocation, recovery, redaction and stop audited across every path, with a static audit test. Desktop assistant stop not run live. Voice and picker halts not checked by hand. |
+| [15 · Production release](phases/phase-15.md) | In progress | Signed per-user installer, integrity check, versioned data with backups and guarded restore, and six release budgets met on the reference machine. Install, upgrade, rollback and uninstall on a fresh system are scripted for Windows Sandbox and not yet run. Test-signed only. |
 
 ## Engineering objectives
 

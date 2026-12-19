@@ -84,6 +84,12 @@ Scheduled jobs can only show reminders or count search matches in an approved wo
 
 `data/emergency.stop` latches one stop for every JARVIS process in the checkout. Its presence, or a path that cannot be inspected, blocks new work. Running processes notice within 50 ms and cancel their workers. Only an interactive `clear` removes it. Closing a panel and declining a review stay local. The stop cannot recall work already handed to Ollama, an approved connector server or the audio device. Local programs with write access to the data folder can latch or clear it. Child processes started by JARVIS receive no `JARVIS` variables.
 
+## Installed release
+
+The installer is per user and needs no elevation. It downloads nothing, and the bundle skips WebView2 installation. Program files are trusted as installed. `release verify` detects damaged, missing or extra files against the manifest. A local program that can write the install folder can also rewrite the manifest, so verification is not a defence against it. The executable, uninstaller and installer are signed with a self-signed test certificate. Trust it only on machines you control, and never distribute test-signed builds. The bundled runtime fixes its module path and ignores Python environment variables.
+
+Data lives in `%LOCALAPPDATA%\com.wilsoftlabs.jarvis`. Backups there hold the same plain-text memory, job and connector data as the live stores, and are never deleted automatically. Deleting data on uninstall removes them. A restore needs the shared stop latched and an interactive confirmation, and saves the replaced data first. Local programs running as the user can read, change or delete all of it.
+
 ## Mandatory invariants across all 15 phases
 
 The [roadmap](ROADMAP.md) places consent checks before screen capture in Phase 02 and authorization and emergency cancellation before computer control in Phase 03. Apply them to every later action channel. Phase 14 evaluates enforcement and reliability before the Phase 15 release.

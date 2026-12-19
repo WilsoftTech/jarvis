@@ -1,8 +1,9 @@
 use crate::session::Session;
 use std::{
+    ffi::OsString,
     io::Write,
     os::windows::process::CommandExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{ChildStdin, Command, Stdio},
     sync::Mutex,
     thread,
@@ -16,20 +17,57 @@ use tauri::{
 
 type Shared = Mutex<Session>;
 
-fn checkout() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    Some(
-        exe.ancestors()
-            .find(|p| p.ends_with("apps/desktop/src-tauri"))?
-            .ancestors()
-            .nth(3)?
-            .to_path_buf(),
+// Where code, Python and data live. Mirrors core.config.resolve_home in the backend.
+// An installed release has app/release.json beside the executable and keeps data in the
+// per-user folder, which upgrades and rollbacks never replace. A development build runs from
+// target/ inside the checkout and uses the checkout's virtual environment and data/.
+pub(crate) struct Layout {
+    pub code: PathBuf,
+    pub python: PathBuf,
+    pub home: PathBuf,
+    pub installed: bool,
+}
+
+const BUNDLE_ID: &str = "com.wilsoftlabs.jarvis";
+
+pub(crate) fn layout_for(exe: &Path, local_app_data: Option<OsString>) -> Option<Layout> {
+    let dir = exe.parent()?;
+    if dir.join("app").join("release.json").is_file() {
+        let base = PathBuf::from(local_app_data?);
+        if !base.is_absolute() {
+            return None;
+        }
+        return Some(Layout {
+            code: dir.join("app"),
+            python: dir.join("runtime").join("python.exe"),
+            home: base.join(BUNDLE_ID),
+            installed: true,
+        });
+    }
+    let root = exe
+        .ancestors()
+        .find(|p| p.ends_with("apps/desktop/src-tauri"))?
+        .ancestors()
+        .nth(3)?
+        .to_path_buf();
+    Some(Layout {
+        code: root.clone(),
+        python: root.join(".venv/Scripts/python.exe"),
+        home: root,
+        installed: false,
+    })
+}
+
+fn layout() -> Option<Layout> {
+    layout_for(
+        &std::env::current_exe().ok()?,
+        std::env::var_os("LOCALAPPDATA"),
     )
 }
 
-// The shared emergency stop of every JARVIS process in this checkout. See apps/backend/emergency.py.
+// The shared emergency stop of every JARVIS process using this data. See apps/backend/emergency.py.
 fn emergency_flag() -> Option<PathBuf> {
-    Some(checkout()?.join("data").join("emergency.stop"))
+    Some(layout()?.home.join("data").join("emergency.stop"))
 }
 
 // Fails closed: an unknown checkout or an entry that cannot be inspected counts as stopped.
@@ -56,15 +94,36 @@ fn trigger_emergency() {
     }
 }
 
+// An installed release records its data format and backs up data from another release before
+// first use. The assistant stays unavailable if that fails, for example after a rollback onto
+// data written by a newer release. A development checkout prepares nothing.
+fn prepare_data() -> bool {
+    let Some(place) = layout() else {
+        return false;
+    };
+    if !place.installed {
+        return true;
+    }
+    Command::new(place.python)
+        .args(["-E", "-s", "-B", "-m", "apps.backend.release", "prepare"])
+        .current_dir(place.code)
+        .env_remove("JARVIS_API_TOKEN")
+        .creation_flags(0x08000000)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 fn launch(app: AppHandle, id: u32, text: &str) -> Option<ChildStdin> {
-    let root = checkout()?;
-    let python = root.join(".venv/Scripts/python.exe");
-    if !root.join("apps/backend/desktop.py").is_file() {
+    let place = layout()?;
+    if !place.code.join("apps/backend/desktop.py").is_file() {
         return None;
     }
-    let mut child = Command::new(python)
+    let mut child = Command::new(place.python)
         .args(["-E", "-s", "-B", "-m", "apps.backend.desktop"])
-        .current_dir(root)
+        .current_dir(place.code)
         .env_remove("JARVIS_API_TOKEN")
         .creation_flags(0x08000000)
         .stdin(Stdio::piped())
@@ -177,7 +236,9 @@ fn builder() -> tauri::Builder<tauri::Wry> {
                 return Ok(());
             }
             app.manage(instance);
-            if emergency_active() {
+            if !prepare_data() {
+                app.state::<Shared>().lock().unwrap().unavailable();
+            } else if emergency_active() {
                 halt(app.state::<Shared>());
             }
             let watcher = app.handle().clone();
@@ -235,3 +296,48 @@ pub fn run() {
 #[cfg(test)]
 #[path = "native_test.rs"]
 mod native_test;
+
+#[cfg(test)]
+mod layout_tests {
+    use super::layout_for;
+    use std::path::PathBuf;
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("jarvis-layout-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn installed_release_uses_per_user_data() {
+        let install = scratch("installed");
+        std::fs::create_dir_all(install.join("app")).unwrap();
+        std::fs::write(install.join("app/release.json"), "{}").unwrap();
+        let exe = install.join("jarvis-desktop.exe");
+        let local = scratch("local");
+        let place = layout_for(&exe, Some(local.clone().into())).unwrap();
+        assert!(place.installed);
+        assert_eq!(place.code, install.join("app"));
+        assert_eq!(place.python, install.join("runtime").join("python.exe"));
+        assert_eq!(place.home, local.join("com.wilsoftlabs.jarvis"));
+        // Fails closed without an absolute per-user folder.
+        assert!(layout_for(&exe, None).is_none());
+        assert!(layout_for(&exe, Some("relative".into())).is_none());
+        let _ = std::fs::remove_dir_all(install);
+        let _ = std::fs::remove_dir_all(local);
+    }
+
+    #[test]
+    fn development_build_uses_the_checkout() {
+        let root = scratch("checkout");
+        let exe = root.join("apps/desktop/src-tauri/target/release/jarvis-desktop.exe");
+        let place = layout_for(&exe, None).unwrap();
+        assert!(!place.installed);
+        assert_eq!(place.home, root);
+        assert_eq!(place.python, root.join(".venv/Scripts/python.exe"));
+        let elsewhere = root.join("loose/jarvis-desktop.exe");
+        assert!(layout_for(&elsewhere, None).is_none());
+        let _ = std::fs::remove_dir_all(root);
+    }
+}

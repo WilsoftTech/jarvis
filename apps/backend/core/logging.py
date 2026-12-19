@@ -43,6 +43,12 @@ _APPLICATION = {
     "automation_run_cancelled",
     "emergency_stop_triggered",
     "emergency_stop_cleared",
+    "release_verified",
+    "release_verify_failed",
+    "data_prepared",
+    "data_backed_up",
+    "data_too_new",
+    "data_restored",
 }
 _LEVELS = {10: "DEBUG", 20: "INFO", 30: "WARNING", 40: "ERROR", 50: "CRITICAL"}
 _SERVER = {

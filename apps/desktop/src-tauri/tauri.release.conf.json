@@ -1,0 +1,13 @@
+{
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Wilsoft Labs",
+    "shortDescription": "Local-first Windows assistant",
+    "windows": {
+      "allowDowngrades": true,
+      "webviewInstallMode": { "type": "skip" },
+      "nsis": { "installMode": "currentUser", "displayLanguageSelector": false }
+    }
+  }
+}

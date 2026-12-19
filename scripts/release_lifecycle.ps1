@@ -1,0 +1,207 @@
+# Clean install, upgrade, rollback and uninstall of the signed JARVIS installers.
+# Runs inside a fresh, offline Windows Sandbox started by scripts/release_sandbox.ps1.
+# It changes the machine it runs on, so it refuses to run outside Windows Sandbox.
+param(
+    [Parameter(Mandatory)] [string]$Release,
+    [Parameter(Mandatory)] [string]$Results,
+    [string]$From = '1.0.0',
+    [string]$To = '1.0.1',
+    [switch]$KeepOpen
+)
+$ErrorActionPreference = 'Stop'
+$checks = [System.Collections.Generic.List[object]]::new()
+$install = Join-Path $env:LOCALAPPDATA 'JARVIS'
+$home_ = Join-Path $env:LOCALAPPDATA 'com.wilsoftlabs.jarvis'
+$data = Join-Path $home_ 'data'
+$uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\JARVIS'
+$note = 'Lifecycle marker preference 4d1c'
+$python = Join-Path $install 'runtime\python.exe'
+
+function Add-Check([string]$Name, [bool]$Pass, [string]$Detail = '') {
+    $checks.Add([pscustomobject]@{ name = $Name; pass = $Pass; detail = $Detail })
+    $mark = if ($Pass) { 'PASS' } else { 'FAIL' }
+    Write-Host "$mark  $Name  $Detail"
+}
+
+function Invoke-Jarvis([string[]]$Arguments, [string]$InputText = $null) {
+    $info = [System.Diagnostics.ProcessStartInfo]::new($python)
+    $info.Arguments = (@('-E', '-s', '-B', '-m') + $Arguments | ForEach-Object {
+        if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
+    $info.WorkingDirectory = Join-Path $install 'app'
+    $info.UseShellExecute = $false
+    $info.RedirectStandardInput = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $process = [System.Diagnostics.Process]::Start($info)
+    if ($null -ne $InputText) { $process.StandardInput.WriteLine($InputText) }
+    $process.StandardInput.Close()
+    $out = $process.StandardOutput.ReadToEnd()
+    $err = $process.StandardError.ReadToEnd()
+    if (-not $process.WaitForExit(120000)) { $process.Kill(); throw 'JARVIS command timed out' }
+    [pscustomobject]@{ code = $process.ExitCode; out = $out.Trim(); err = $err.Trim() }
+}
+
+function Install-Release([string]$Version) {
+    $setup = Join-Path $Release "$Version\JARVIS_${Version}_x64-setup.exe"
+    $p = Start-Process -FilePath $setup -ArgumentList '/S' -Wait -PassThru
+    $shown = (Get-ItemProperty $uninstallKey -ErrorAction SilentlyContinue).DisplayVersion
+    Add-Check "install $Version exits 0 and registers" ($p.ExitCode -eq 0 -and $shown -eq $Version) "exit $($p.ExitCode), registered $shown"
+}
+
+function Test-Integrity([string]$Version) {
+    $r = Invoke-Jarvis @('apps.backend.release', 'verify')
+    Add-Check "program files of $Version match the manifest" ($r.code -eq 0 -and $r.out -like "JARVIS $Version*") ($r.out + $r.err)
+    $exe = Get-AuthenticodeSignature (Join-Path $install 'jarvis-desktop.exe')
+    $un = Get-AuthenticodeSignature (Join-Path $install 'uninstall.exe')
+    Add-Check "installed executable and uninstaller of $Version are signed" ($exe.Status -eq 'Valid' -and $un.Status -eq 'Valid' -and $exe.SignerCertificate.Thumbprint -eq $script:thumbprint -and $un.SignerCertificate.Thumbprint -eq $script:thumbprint) "$($exe.Status), $($un.Status)"
+}
+
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+function Get-PanelText([int]$ProcessId) {
+    $root = [System.Windows.Automation.AutomationElement]::RootElement
+    $condition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $ProcessId)
+    $window = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $condition)
+    if (-not $window) { return '' }
+    $all = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        [System.Windows.Automation.Condition]::TrueCondition)
+    ($all | ForEach-Object { $_.Current.Name } | Where-Object { $_ }) -join ' | '
+}
+
+function Start-Desktop([string]$Expect, [string]$Label) {
+    $p = Start-Process -FilePath (Join-Path $install 'jarvis-desktop.exe') -PassThru
+    $text = ''
+    $deadline = (Get-Date).AddSeconds(45)
+    while ((Get-Date) -lt $deadline -and $text -notlike "*$Expect*") {
+        Start-Sleep -Milliseconds 500
+        if ($p.HasExited) { break }
+        $text = Get-PanelText $p.Id
+    }
+    Add-Check $Label ((-not $p.HasExited) -and $text -like "*$Expect*") "panel shows '$Expect': $($text -like "*$Expect*")"
+    if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; $p.WaitForExit(10000) | Out-Null }
+}
+
+function Test-Remembered([string]$When) {
+    $r = Invoke-Jarvis @('apps.backend.memory', '--no-semantic', 'search', 'marker preference')
+    Add-Check "memory record still present $When" ($r.code -eq 0 -and $r.out -like "*$note*") "exit $($r.code)"
+}
+
+function Wait-Gone([string]$Path, [int]$Seconds = 60) {
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while ((Test-Path -LiteralPath $Path) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+    -not (Test-Path -LiteralPath $Path)
+}
+
+function Invoke-Uninstall([string]$Arguments) {
+    $p = Start-Process -FilePath (Join-Path $install 'uninstall.exe') -ArgumentList $Arguments -Wait -PassThru
+    # The NSIS uninstaller copies itself to a temporary folder and returns at once.
+    $gone = Wait-Gone (Join-Path $install 'jarvis-desktop.exe')
+    $keyGone = $false
+    $deadline = (Get-Date).AddSeconds(30)
+    while (-not $keyGone -and (Get-Date) -lt $deadline) {
+        $keyGone = -not (Test-Path $uninstallKey)
+        if (-not $keyGone) { Start-Sleep -Milliseconds 500 }
+    }
+    [pscustomobject]@{ code = $p.ExitCode; filesGone = $gone; keyGone = $keyGone }
+}
+
+New-Item -ItemType Directory -Force $Results | Out-Null
+Start-Transcript -Path (Join-Path $Results 'lifecycle.log') -Force | Out-Null
+try {
+    # Fresh, offline sandbox
+    $isSandbox = $env:USERNAME -eq 'WDAGUtilityAccount'
+    Add-Check 'running in a fresh Windows Sandbox' ($isSandbox -and -not (Test-Path $install) -and -not (Test-Path $home_)) "user $env:USERNAME"
+    if (-not $isSandbox) { throw 'Refusing to change a machine that is not Windows Sandbox' }
+    $os = Get-CimInstance Win32_OperatingSystem
+    Add-Check 'Windows version recorded' $true "$($os.Caption) $($os.Version)"
+    $offline = -not (Test-NetConnection -ComputerName 'www.python.org' -Port 443 -InformationLevel Quiet -WarningAction SilentlyContinue)
+    Add-Check 'sandbox has no network' $offline
+    $webview = Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue
+    Add-Check 'WebView2 runtime present' ($null -ne $webview) "$($webview.pv)"
+
+    # Trust the test certificate only inside this sandbox
+    $cer = Join-Path $Release 'jarvis-test-signing.cer'
+    Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+    Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+    $script:thumbprint = (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $cer).Thumbprint
+    foreach ($v in $From, $To) {
+        $setup = Join-Path $Release "$v\JARVIS_${v}_x64-setup.exe"
+        $sig = Get-AuthenticodeSignature $setup
+        $sum = (Get-Content (Join-Path $Release "$v\SHA256SUMS.txt")).Split(' ')[0]
+        $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+        Add-Check "installer $v signature valid and checksum matches" ($sig.Status -eq 'Valid' -and $sig.SignerCertificate.Thumbprint -eq $thumbprint -and $sum -eq $hash) "$($sig.Status)"
+    }
+
+    # Clean install
+    Install-Release $From
+    Add-Check 'per-user install: nothing under Program Files' (-not (Test-Path "$env:ProgramFiles\JARVIS") -and -not (Test-Path "${env:ProgramFiles(x86)}\JARVIS"))
+    $shortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\JARVIS.lnk'
+    Add-Check 'Start menu shortcut created' (Test-Path $shortcut)
+    Test-Integrity $From
+    Start-Desktop 'How can I help?' "desktop $From opens ready"
+    $state = Get-Content (Join-Path $data 'format.json') -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+    Add-Check 'first start prepared data format 1' ($state.format -eq 1 -and $state.version -eq $From) "$($state | ConvertTo-Json -Compress)"
+    $r = Invoke-Jarvis @('apps.backend.desktop') 'Synthetic offline question'
+    Add-Check 'desktop worker fails closed without Ollama' ($r.code -eq 1 -and -not $r.out)
+    $r = Invoke-Jarvis @('apps.backend.memory', '--no-semantic', 'remember', $note)
+    Add-Check 'memory record saved through the installed CLI' ($r.code -eq 0) "exit $($r.code)"
+
+    # Shared stop in the installed layout, seen by the Rust shell
+    $r = Invoke-Jarvis @('apps.backend.emergency', 'stop')
+    Add-Check 'emergency stop latches in the per-user data folder' ($r.code -eq 0 -and (Test-Path (Join-Path $data 'emergency.stop')))
+    Start-Desktop 'Emergency stop active' 'desktop starts stopped while latched'
+    $r = Invoke-Jarvis @('apps.backend.emergency', 'clear')
+    Add-Check 'clear refused without an interactive terminal' ($r.code -eq 6 -and (Test-Path (Join-Path $data 'emergency.stop')))
+    Remove-Item -LiteralPath (Join-Path $data 'emergency.stop')  # The operator's interactive clear
+
+    # Upgrade
+    Install-Release $To
+    Test-Integrity $To
+    Start-Desktop 'How can I help?' "desktop $To opens ready after upgrade"
+    $state = Get-Content (Join-Path $data 'format.json') -Raw | ConvertFrom-Json
+    $backups = @(Get-ChildItem (Join-Path $home_ 'backups') -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+    Add-Check 'upgrade backed up data from the previous release' ($state.version -eq $To -and ($backups -like "*-$From-f1").Count -eq 1) ($backups -join ', ')
+    Test-Remembered 'after upgrade'
+
+    # Rollback
+    Install-Release $From
+    Test-Integrity $From
+    Start-Desktop 'How can I help?' "desktop $From opens ready after rollback"
+    $state = Get-Content (Join-Path $data 'format.json') -Raw | ConvertFrom-Json
+    $backups = @(Get-ChildItem (Join-Path $home_ 'backups') -Directory | Select-Object -ExpandProperty Name)
+    Add-Check 'rollback backed up data from the newer release' ($state.version -eq $From -and ($backups -like "*-$To-f1").Count -eq 1) ($backups -join ', ')
+    Test-Remembered 'after rollback'
+
+    # A release refuses data written by a newer data format
+    $formatFile = Join-Path $data 'format.json'
+    $saved = Get-Content $formatFile -Raw
+    Set-Content -LiteralPath $formatFile -Value '{"format": 99, "version": "9.9.9"}' -Encoding ascii
+    $r = Invoke-Jarvis @('apps.backend.release', 'prepare')
+    Add-Check 'prepare refuses data from a newer format' ($r.code -eq 1 -and $r.err -like '*newer JARVIS*')
+    Start-Desktop 'Data unavailable' 'desktop stays unavailable on newer data'
+    Set-Content -LiteralPath $formatFile -Value $saved -Encoding ascii -NoNewline
+
+    # Uninstall, keeping data
+    $u = Invoke-Uninstall '/S'
+    Add-Check 'uninstall removes program files and registration' ($u.filesGone -and $u.keyGone -and -not (Test-Path $shortcut)) "files gone $($u.filesGone), key gone $($u.keyGone)"
+    Add-Check 'uninstall keeps data by default' (Test-Path (Join-Path $data 'memory.sqlite3'))
+    $left = @(Get-ChildItem $install -Recurse -File -ErrorAction SilentlyContinue).Count
+    Add-Check 'no program files left behind' ($left -eq 0) "$left files"
+
+    # Reinstall reuses the kept data, then uninstall with the data choice
+    Install-Release $From
+    Test-Remembered 'after reinstall'
+    $u = Invoke-Uninstall '/S /DELETEAPPDATA'
+    $dataGone = Wait-Gone $home_ 30
+    Add-Check 'uninstall with the data choice removes program files and data' ($u.filesGone -and $u.keyGone -and $dataGone) "data gone $dataGone"
+    Add-Check 'no JARVIS registry keys remain' (-not (Test-Path 'HKCU:\Software\Wilsoft Labs') -and -not (Test-Path $uninstallKey))
+} catch {
+    Add-Check 'lifecycle completed without an unexpected error' $false $_.Exception.Message
+} finally {
+    $failed = @($checks | Where-Object { -not $_.pass }).Count
+    [pscustomobject]@{ passed = $checks.Count - $failed; failed = $failed; checks = $checks } |
+        ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $Results 'lifecycle.json') -Encoding utf8
+    Stop-Transcript | Out-Null
+    New-Item -ItemType File -Force (Join-Path $Results 'done') | Out-Null
+    if (-not $KeepOpen) { Stop-Computer -Force }
+}

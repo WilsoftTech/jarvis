@@ -5,6 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from apps.backend.core.config import Settings, load_settings
+from apps.backend.version import VERSION
 
 
 @pytest.fixture
@@ -18,7 +19,7 @@ def test_defaults_and_absent_file(config_file):
     assert defaults == Settings(_env_file=config_file)
     assert defaults.model_dump() == {
         "app_name": "JARVIS",
-        "app_version": "0.1.0",
+        "app_version": VERSION,
         "app_env": "development",
         "app_host": "127.0.0.1",
         "app_port": 8765,

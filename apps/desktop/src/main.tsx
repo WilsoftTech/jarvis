@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 
-type Phase = "ready" | "review" | "running" | "answer" | "failed" | "stopped";
+type Phase = "ready" | "review" | "running" | "answer" | "failed" | "stopped" | "unavailable";
 type Snapshot = [Phase, number, string];
 
 function Signal({ busy }: { busy: boolean }) {
@@ -26,7 +26,7 @@ function Signal({ busy }: { busy: boolean }) {
 
 const labels:Record<Phase,string> = {
   ready:"How can I help?", review:"Send this question?", running:"Thinking locally…",
-  answer:"Local response", failed:"Request unavailable", stopped:"Emergency stop active"
+  answer:"Local response", failed:"Request unavailable", stopped:"Emergency stop active", unavailable:"Data unavailable"
 };
 
 const guide = [
@@ -116,6 +116,7 @@ function Assistant(){
       {text && <article tabIndex={0}>{text}</article>}
       {phase==="ready" && <p>Ask a question on this PC. You’ll review it before it goes to Qwen.</p>}
       {phase==="failed" && <p>Review expired or local inference failed. Check the backend extra and Ollama.</p>}
+      {phase==="unavailable" && <p>This installation could not prepare its data, which may come from a newer release. Run the release status command from the deployment guide, then reinstall or restore a backup.</p>}
       {phase==="stopped" && <p>Requests are locked. Run python -m apps.backend.emergency clear, then exit from the tray and reopen.</p>}
       {phase==="review" && <p>One question to Qwen3 1.7B on this PC. Approval expires in 30 seconds.</p>}
       {phase==="running" && <p>Waiting for Qwen3 1.7B on this PC.</p>}

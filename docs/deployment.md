@@ -1,0 +1,102 @@
+# Deploying JARVIS on Windows
+
+This guide is for the person installing, upgrading, rolling back or removing JARVIS on a Windows PC. Building a release is covered in the [Phase 15 guide](phases/phase-15.md).
+
+## What gets installed
+
+| Part | Location | Replaced on upgrade and rollback | Removed on uninstall |
+|---|---|---|---|
+| Desktop assistant, uninstaller | `%LOCALAPPDATA%\JARVIS` | Yes | Yes |
+| Backend code (`app\`) and Python 3.14 runtime (`runtime\`) | `%LOCALAPPDATA%\JARVIS` | Yes | Yes |
+| Start menu shortcut and uninstall entry | Your user profile and `HKCU` | Yes | Yes |
+| Data: memory, jobs, connectors, `.env`, emergency stop, backups | `%LOCALAPPDATA%\com.wilsoftlabs.jarvis` | No | Only if you choose |
+
+The installer is per user. It needs no administrator rights and writes nothing under Program Files or `HKLM`. It never downloads anything.
+
+## Before installing
+
+- Windows 11, 64-bit, with the Microsoft Edge WebView2 runtime, which Windows 11 includes. The installer does not fetch it. Windows 10 has not been tested.
+- For answers, [Ollama](https://ollama.com) serving the pinned `qwen3:1.7b` model on loopback. Memory search by meaning also needs `qwen3-embedding:0.6b`. Install models separately. The assistant opens without them and reports that local inference is unavailable.
+- Check the installer against `SHA256SUMS.txt` from the same release folder:
+
+```powershell
+Get-FileHash .\JARVIS_1.0.0_x64-setup.exe -Algorithm SHA256
+```
+
+### Trusting a test-signed release
+
+Current releases are signed with the local test certificate `CN=Wilsoft Labs JARVIS Test Signing`, not a certificate Windows trusts by default. Without trust, Windows reports an unknown publisher and SmartScreen may warn. Only on a test machine you control, import `jarvis-test-signing.cer` from an elevated PowerShell:
+
+```powershell
+Import-Certificate -FilePath .\jarvis-test-signing.cer -CertStoreLocation Cert:\LocalMachine\Root
+Import-Certificate -FilePath .\jarvis-test-signing.cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher
+```
+
+This makes the machine trust anything signed with that certificate. Remove both entries afterwards with `certlm.msc`. Do not distribute test-signed builds to other people.
+
+## Install
+
+Run `JARVIS_<version>_x64-setup.exe`, or `/S` for a silent install. Open JARVIS from the Start menu. On first start the assistant records the data format in `data\format.json`.
+
+Check the program files at any time:
+
+```powershell
+$jarvis = "$env:LOCALAPPDATA\JARVIS"
+& "$jarvis\runtime\python.exe" -E -s -B -m apps.backend.release verify
+```
+
+Use the same form for every command below, run from any folder. `verify` reports missing, changed or unexpected files. Reinstall the same release to repair them. Verification detects damage and incomplete installs. It cannot detect a program that rewrote both a file and the manifest.
+
+## Use the installed commands
+
+The desktop assistant, the emergency stop and the memory, tools, automation and release commands work in an installed release. The control, agent, browser, voice and perception panels use Tkinter, which the bundled runtime does not include. Run those from a development checkout.
+
+```powershell
+& "$jarvis\runtime\python.exe" -E -s -B -m apps.backend.emergency stop
+& "$jarvis\runtime\python.exe" -E -s -B -m apps.backend.emergency clear
+& "$jarvis\runtime\python.exe" -E -s -B -m apps.backend.release status
+```
+
+## Upgrade
+
+1. Exit JARVIS from the tray. Stop the automation runner if you started it.
+2. Run the newer installer. It replaces program files and keeps data.
+3. Open JARVIS. Before first use, it copies your data to `backups\<time>-<previous version>-f<format>` and then runs any data migrations.
+
+## Roll back
+
+1. Exit JARVIS from the tray.
+2. Run the earlier release's installer. Downgrades are allowed. On first start the earlier release backs up the current data the same way.
+3. If the panel shows **Data unavailable**, the newer release changed the data format. Restore the backup made before the upgrade:
+
+```powershell
+& "$jarvis\runtime\python.exe" -E -s -B -m apps.backend.release backups
+& "$jarvis\runtime\python.exe" -E -s -B -m apps.backend.emergency stop
+& "$jarvis\runtime\python.exe" -E -s -B -m apps.backend.release restore <name>
+& "$jarvis\runtime\python.exe" -E -s -B -m apps.backend.emergency clear
+```
+
+`restore` needs the emergency stop latched, an interactive terminal and the word `RESTORE`. It saves the data it replaces as another backup first. Data changed after that backup was taken is not in it.
+
+Keep the previous installer until you are sure you will not roll back. Backups are never deleted automatically. Remove old folders from `backups\` yourself when they are no longer needed. They contain your memory text and job details in plain form.
+
+## Uninstall
+
+Use **Settings > Apps > Installed apps > JARVIS > Uninstall**. The uninstaller asks whether to delete application data. It is unticked by default, which keeps data for a later reinstall. Ticking it removes `%LOCALAPPDATA%\com.wilsoftlabs.jarvis`, including backups and the WebView profile. Silent forms:
+
+```powershell
+& "$jarvis\uninstall.exe" /S                    # Keep data
+& "$jarvis\uninstall.exe" /S /DELETEAPPDATA     # Delete data too
+```
+
+Ollama and its models are separate programs. Remove them separately if you no longer need them.
+
+## Recovery
+
+| Symptom | Action |
+|---|---|
+| `verify` reports changed or missing files | Reinstall the same release |
+| Panel shows **Data unavailable** | Install the newer release again, or restore a backup as above |
+| Panel shows **Emergency stop active** | Check for partial effects, then run `emergency clear` |
+| Assistant does not open | Another instance is running. Use its tray icon, or end it in Task Manager |
+| Upgrade stopped part way | Run the same installer again. Data is not touched by the installer |

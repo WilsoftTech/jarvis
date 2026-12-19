@@ -20,6 +20,7 @@ from apps.backend.memory.store import (
     Origin,
     Scope,
 )
+from apps.backend.version import VERSION
 
 DAY = 86_400
 AXES = {
@@ -90,7 +91,7 @@ def test_approved_facts_survive_restart_with_provenance(tmp_path):
         Origin.OPERATOR,
     )
     assert record.created == int(clock.now) and record.expires is None
-    assert record.app_version == "0.1.0"
+    assert record.app_version == VERSION
     # Porter stemming matches inflected forms.
     assert restarted.view(Scope.PREFERENCE).search("preferences")[0].record.id == saved.id
 

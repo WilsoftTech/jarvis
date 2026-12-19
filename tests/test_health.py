@@ -8,6 +8,7 @@ import httpx
 
 from apps.backend.core.config import Settings
 from apps.backend.main import create_app
+from apps.backend.version import VERSION
 
 
 @pytest.fixture
@@ -26,7 +27,7 @@ def get(app, path):
 
 def test_initialization_and_lifecycle(app, caplog):
     assert app.title == "JARVIS"
-    assert app.version == "0.1.0"
+    assert app.version == VERSION
     assert not hasattr(app.state, "settings")
 
     async def cycle():
@@ -41,7 +42,7 @@ def test_initialization_and_lifecycle(app, caplog):
 def test_health(app):
     response = get(app, "/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "healthy", "service": "jarvis", "version": "0.1.0"}
+    assert response.json() == {"status": "healthy", "service": "jarvis", "version": VERSION}
 
 
 def test_public_contract(monkeypatch):

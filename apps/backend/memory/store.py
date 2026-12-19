@@ -20,6 +20,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 
+from ..version import VERSION
+
 SCHEMA_VERSION = 1
 DEFAULT_OWNER = "operator"
 MAX_TEXT = 500
@@ -210,7 +212,7 @@ class MemoryStore:
         owner: str = DEFAULT_OWNER,
         embedder: Embedder | None = None,
         similarity_floor: float = SIMILARITY_FLOOR,
-        app_version: str = "0.1.0",
+        app_version: str = VERSION,
         clock: Callable[[], float] = time.time,
     ) -> None:
         if type(owner) is not str or not _OWNER.fullmatch(owner):

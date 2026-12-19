@@ -19,6 +19,16 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 15 · Production release
+
+JARVIS 1.0.0 builds as a signed per-user Windows installer with its own Python runtime. Installed data lives in your user profile, apart from the program, so upgrades, rollbacks and uninstalls never touch it unless you choose. Each release change backs the data up first. Phase 15 is **in progress**: the check on a fresh Windows system is waiting for Windows Sandbox. Current builds are test-signed. See the [deployment guide](docs/deployment.md) and the [Phase 15 guide](docs/phases/phase-15.md).
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\release_cert.ps1
+uv run --locked python -B -m scripts.build_release
+uv run --locked python -B -m scripts.bench_release
+```
+
 ## Phase 14 · Performance and security
 
 Phases 01–14 are each **100% complete** for their documented implementation scope. See the [roadmap](docs/ROADMAP.md) for verification limits.

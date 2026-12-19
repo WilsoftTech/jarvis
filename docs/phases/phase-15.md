@@ -1,0 +1,128 @@
+# Phase 15 · Production release
+
+**Implementation · in progress.** The release build, signing, integrity check, versioned data, backups, rollback support and release benchmark are implemented and verified on the reference machine. The acceptance check on a fresh Windows system is ready to run in Windows Sandbox. It is waiting for Windows Sandbox to be enabled.
+
+JARVIS 1.0.0 is the first release. See the [deployment guide](../deployment.md) for installing, upgrading, rolling back and uninstalling.
+
+## What a release contains
+
+`scripts/build_release.py` stages these files and records each file's SHA-256 in `app\release.json`:
+
+| Folder | Contents |
+|---|---|
+| `app\apps\backend` | Backend source tracked by Git, precompiled with unchecked-hash bytecode so each desktop question starts without compiling |
+| `runtime\` | python.org embeddable Python 3.14.11 for x64, Lib\site-packages with the locked `backend` and `documents` extras, installed from uv.lock with hashes required and binary wheels only |
+| Install root | `jarvis-desktop.exe`, signed before bundling, and `uninstall.exe`, signed by the bundler |
+
+The installer is an NSIS per-user bundle from Tauri 2.13.1. It installs to `%LOCALAPPDATA%\JARVIS`, skips WebView2 installation, allows downgrades and downloads nothing. The installer, desktop executable and uninstaller are signed with SHA-256 Authenticode. The Python binaries keep the Python Software Foundation's signature.
+
+### Installed layout
+
+`core.config.resolve_home` and the Rust shell's `layout_for` apply the same rule. If `release.json` is beside the code, data lives in `%LOCALAPPDATA%\com.wilsoftlabs.jarvis`. Otherwise the checkout is used as before. A missing or relative `LOCALAPPDATA` fails closed. The Rust shell treats the stop as latched and the backend refuses to start. The desktop assistant runs `runtime\python.exe -E -s -B -m apps.backend.desktop` with the code folder as its working directory. The runtime's `python314._pth` fixes `sys.path` to the standard library, site-packages and `app\`.
+
+### Versioned data and rollback
+
+`apps/backend/version.py` holds the release version and data format. A test checks that pyproject.toml, Cargo.toml and package.json carry the same version.
+
+| Step | Behavior |
+|---|---|
+| First start of an installed release | `release prepare` writes `data\format.json` with format 1 and the release version |
+| Start of a different release | Copies `data\` to `backups\<UTC time>-<previous version>-f<format>`, then runs migrations from `release.MIGRATIONS`, then records the new release |
+| Data from a newer format | Refused. The assistant shows **Data unavailable** and asks no questions |
+| `release restore NAME` | Needs the shared stop latched, an interactive terminal and the word `RESTORE`. Saves the current data as another backup, then replaces it file by file |
+
+Backups take SQLite files through the backup API and skip the stop flag, instance locks and journals. One prepare or restore runs at a time under an OS file lock. Each store still checks its own schema version, so a rolled-back CLI refuses a newer database even without the assistant. No migrations exist yet. Format 1 is the first release.
+
+## Build
+
+On the build machine: the [desktop prerequisites](phase-08.md), the Windows SDK signing tools, `npm.cmd ci --prefix apps/desktop`, and the approved embeddable Python zip in `.tools\python-embed`. The build script refuses a zip whose SHA-256 differs from the recorded value. The first bundle downloads NSIS and its Tauri plugins into `%LOCALAPPDATA%\tauri`.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\release_cert.ps1
+uv run --locked python -B -m scripts.build_release
+uv run --locked python -B -m scripts.build_release --version 1.0.1 --allow-dirty   # Upgrade test build only
+uv run --locked python -B -m scripts.bench_release
+```
+
+`release_cert.ps1` creates `CN=Wilsoft Labs JARVIS Test Signing` once in the current user's store, with a 3072-bit RSA key that cannot be exported. It writes the public certificate to `build\release\jarvis-test-signing.cer`. A release build refuses uncommitted backend changes unless `--allow-dirty` is passed. Output is `build\release\<version>\` with the installer, `SHA256SUMS.txt` and a copy of the manifest. `--version` changes only the version recorded in the staged files and installer, so the upgrade and rollback checks have two releases to move between.
+
+## Release benchmark
+
+The operator chose this machine, a Core Ultra 5 115U with 15.6 GiB RAM and one display, as the reference hardware. The budgets below were proposed before measuring and still need the operator's agreement. `scripts/bench_release.py` measures the built release image with a temporary per-user folder and fails on any missed or unmeasured budget.
+
+| Budget | Limit | Measured 19 Dec 2026 | Result |
+|---|---|---|---|
+| Signed installer size | 40 MiB | 17 MiB | Pass |
+| Installed program files | 150 MiB | 57 MiB | Pass |
+| Integrity check of every program file, repeat runs | 3,000 ms | 2,024 ms | Pass |
+| Desktop worker start p95, installed runtime | 1,000 ms | 321 ms | Pass |
+| Data backup on a release change, 10,000 memory records | 2,000 ms | 877 ms | Pass |
+| Local Qwen answer p95 through the installed worker, warm | 3,000 ms | 741 ms | Pass |
+
+The first integrity check after a build took 2,311 ms, including antivirus scanning of new files. The answer check sends a one-word prompt through the real installed worker and local Ollama, holding stdin open as the shell does.
+
+The Phase 14 budgets and the Phase 11 memory evaluation were run again on the same machine as release evaluation benchmarks. See [Verification](#verification).
+
+## Fresh-system acceptance
+
+`scripts/release_sandbox.ps1` starts a fresh Windows Sandbox with networking, clipboard, audio and video off. It maps `build\release` read-only and a results folder writable. Inside the sandbox, `scripts/release_lifecycle.ps1` refuses to run anywhere but Windows Sandbox. It trusts the test certificate there only and then checks:
+
+1. Installer signatures and checksums for both releases.
+2. Silent clean install of 1.0.0: registration, Start menu shortcut, nothing under Program Files, signed executable and uninstaller, and `release verify`.
+3. The desktop assistant opens and is ready, read through UI Automation, and prepares data format 1. The worker fails closed without Ollama. A memory record is saved through the installed CLI.
+4. The installed shared stop: latched by the CLI, the assistant opens stopped, and a non-interactive clear is refused.
+5. Upgrade to 1.0.1: program files verify with no leftovers, the assistant backs up 1.0.0 data, and the memory record is still there.
+6. Rollback to 1.0.0: the same checks, with a backup of the 1.0.1 data.
+7. Data from a newer format: `prepare` refuses it and the assistant shows **Data unavailable**.
+8. Uninstall without the data choice removes program files, registration and shortcut and keeps data. A reinstall finds the memory record. Uninstall with `/DELETEAPPDATA` removes the data folder and JARVIS registry keys.
+
+To run it, an administrator enables Windows Sandbox once and restarts:
+
+```powershell
+Enable-WindowsOptionalFeature -Online -FeatureName Containers-DisposableClientVM
+```
+
+Then, after building both releases:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\release_sandbox.ps1
+```
+
+## Verification
+
+```powershell
+uv lock --check
+uv pip check
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked --extra backend --extra browser --extra documents pytest -q -W error
+cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
+cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked
+npm.cmd run build --prefix apps/desktop
+uv run --locked python -B -m scripts.bench_release
+uv run --locked --extra backend python -B -m scripts.bench_budgets
+uv run --locked --extra backend python -B -m scripts.eval_memory --semantic
+```
+
+On 19 December 2026:
+
+- 411 tests passed and one platform test was skipped. New offline tests cover the layout rule, manifest damage and malformed manifests, first use, backups before a release change, migrations in order after the backup, refusal of newer data, concurrent prepares, restore with and without the stop, unknown and newer backups, and that output carries no data content. 6 Rust unit tests passed, including the installed and development layouts and the **Data unavailable** state.
+- The 1.0.0 build staged 1,377 program files. The signed installer, executable and uninstaller carry the test certificate's thumbprint. The PSF signature on `python.exe` and `python314.dll` was unchanged by the bundler. `release verify` matched all 1,377 files in the bundled image.
+- In the bundled runtime, the emergency, release, memory, tools, automation, API, chat and desktop modules import. Tkinter is absent.
+- The release benchmark met all six budgets. That run and the two below were on battery power.
+- `scripts.eval_memory --semantic` matched Phase 14: fused recall at rank one 0.93 overall and 0.83 for paraphrases, recall at rank three 1.00, and no out-of-scope results.
+- `scripts.bench_budgets` met 8 of the 10 Phase 14 budgets and **failed two**. Memory search p95 was 1,072 ms against 500 ms, and the automation tick p95 was 137 ms against 100 ms. Phase 14 measured 463 ms and 77 ms on the same machine. The machine was on battery with 3 GB of RAM free, and every other measurement was also slower, for example local reasoning at 2,003 ms against 1,806 ms. Phase 15 did not change the search or tick code, only the default version recorded with new rows. The rerun on mains power is outstanding.
+
+## Limitations
+
+- **Fresh-system check not yet run.** Clean install, upgrade, rollback and uninstall have not been run on a fresh system. The lifecycle script has not run end to end.
+- **Test signature only.** The certificate is self-signed. Windows and SmartScreen do not trust it unless it is imported. Signatures carry no timestamp, so they stop validating when the certificate expires on 19 Dec 2027. A public release needs a trusted certificate and an RFC 3161 timestamp.
+- **Upgrade pair.** 1.0.1 is 1.0.0 with another version number. No data migration has run in a real upgrade. Migrations are tested offline only.
+- **Panels not packaged.** The control, agent, browser, voice and perception panels need Tkinter and stay in the development checkout. The browser extra is not bundled.
+- **Integrity scope.** The manifest is not signed separately. `verify` detects damage and incomplete installs, not a local program that rewrites both files and manifest. The site-packages extension modules are not Authenticode-signed.
+- **Phase 14 budgets on battery.** Two Phase 14 budgets failed in the release run on battery power. They must pass again on mains power before the release is accepted.
+- **One machine.** Budgets apply to the reference machine. Other hardware can run `bench_release` and the Phase 14 scripts and add a profile.
+- **Backups grow.** A backup is taken on every release change and never deleted automatically.
+- **No automatic updates.** Upgrades and rollbacks are run by the user. Ollama and models are installed separately.
+
+See [ADR 017](../decisions/ADR-017.md).

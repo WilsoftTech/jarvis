@@ -117,6 +117,10 @@ Each read uses a separate child process with a private stdin/stdout pipe. The se
 
 `emergency.py` latches, watches and clears data/emergency.stop. `SharedStop` links a process's stop event to it, and `guarded` cancels awaited work. The hotkey listener in `control/windows.py`, the tools, memory and automation CLIs, the runner, the voice and perception panels, the private HTTP route, terminal chat and the Rust shell all check it. `scripts/test_emergency.py` exercises it across processes, `scripts/bench_budgets.py` measures the agreed budgets and `tests/test_security_audit.py` audits the backend statically. See [Phase 14](phases/phase-14.md) and [ADR 016](decisions/ADR-016.md).
 
+## Installed release
+
+`scripts/build_release.py` stages tracked backend source, the embeddable Python runtime and locked runtime packages, writes `app\release.json` with the SHA-256 of each program file, and bundles a signed per-user NSIS installer. In an installed release `core.config.HOME` and the Rust shell's layout point at `%LOCALAPPDATA%\com.wilsoftlabs.jarvis`. The shell runs `release prepare` before the first question, which records the data format and backs up data from another release. `apps/backend/release.py` also provides `verify`, `status`, `backups` and the guarded `restore`. See the [Phase 15 guide](phases/phase-15.md) and the [deployment guide](deployment.md).
+
 ## Refreshing the lock
 
 After approving changes to pyproject.toml, run `uv lock` and review the versions, package sources and hashes in uv.lock. Avoid an unrelated upgrade. The lock covers optional packages even when absent from the environment. Keep uv.lock with pyproject.toml in version control. Hashes protect consistency with the reviewed lock and cannot establish publisher trust on their own.

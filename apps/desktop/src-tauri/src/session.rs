@@ -10,6 +10,7 @@ enum Turn {
     Answer(String),
     Failed,
     Stopped,
+    Unavailable,
 }
 
 #[derive(Default)]
@@ -40,6 +41,7 @@ impl Session {
             Turn::Answer(text) => ("answer", text.as_str()),
             Turn::Failed => ("failed", ""),
             Turn::Stopped => ("stopped", ""),
+            Turn::Unavailable => ("unavailable", ""),
         };
         (phase, self.serial, text.to_owned())
     }
@@ -92,12 +94,16 @@ impl Session {
 
     // Dropping the only write end signals EOF to the Python cancellation watcher.
     pub fn clear(&mut self) {
-        if !matches!(self.turn, Turn::Stopped) {
+        if !matches!(self.turn, Turn::Stopped | Turn::Unavailable) {
             self.turn = Turn::Ready;
         }
     }
     pub fn stop(&mut self) {
         self.turn = Turn::Stopped;
+    }
+    // The installed data could not be prepared. Only a restart after repair leaves this state.
+    pub fn unavailable(&mut self) {
+        self.turn = Turn::Unavailable;
     }
 }
 
@@ -133,6 +139,16 @@ mod tests {
         s.decide(1, true, |_| panic!());
         s.finish(1, Some("late".into()));
         assert!(!s.propose("replay".into()));
+        assert_eq!(s.snapshot().0, "stopped");
+    }
+    #[test]
+    fn unavailable_is_kept_until_restart() {
+        let mut s = Session::default();
+        s.unavailable();
+        s.clear();
+        assert!(!s.propose("question".into()));
+        assert_eq!(s.snapshot().0, "unavailable");
+        s.stop();
         assert_eq!(s.snapshot().0, "stopped");
     }
     #[test]
