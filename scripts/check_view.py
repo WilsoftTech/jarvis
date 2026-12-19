@@ -57,6 +57,7 @@ STATES: list[tuple[str, dict[str, Any], str]] = [
     ),
     ("listening", {"voice": ["listening", 1, "", "", False]}, "Listening"),
     ("speaking", {"voice": ["speaking", 1, "", "", True]}, "Speaking"),
+    ("transcribing", {"voice": ["transcribing", 1, "", "", False]}, "Processing"),
     ("task_planning", {"task": ["planning", 1, [], 0, ""]}, "Processing"),
     ("task_review", {"task": ["running", 1, STEPS, 2, ""]}, "Awaiting approval"),
     (

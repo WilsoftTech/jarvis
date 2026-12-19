@@ -31,6 +31,7 @@ test("reviews wait for approval", () => {
 test("microphone stages", () => {
   for (const stage of ["opening", "wake", "listening"]) assert.equal(core({ stage }), "listening");
   assert.equal(core({ stage: "speaking" }), "speaking");
+  assert.equal(core({ stage: "transcribing" }), "thinking");
   assert.equal(core({ stage: "closing" }), "idle");
 });
 

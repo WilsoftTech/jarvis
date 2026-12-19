@@ -11,6 +11,7 @@ pub enum Stage {
     Opening,
     Wake,
     Listening,
+    Transcribing,
     Speaking,
     Closing,
 }
@@ -22,6 +23,7 @@ impl Stage {
             Stage::Opening => "opening",
             Stage::Wake => "wake",
             Stage::Listening => "listening",
+            Stage::Transcribing => "transcribing",
             Stage::Speaking => "speaking",
             Stage::Closing => "closing",
         }
@@ -47,7 +49,7 @@ pub fn parse(line: &str) -> Option<(&'static str, &str)> {
     }
     let event = match event {
         "stage" => {
-            return ["opening", "wake", "listening", "speaking"]
+            return ["opening", "wake", "listening", "transcribing", "speaking"]
                 .into_iter()
                 .find(|s| *s == value)
                 .map(|s| ("stage", s))
@@ -109,6 +111,7 @@ impl Voice {
                 self.stage = Some(match name {
                     "wake" => Stage::Wake,
                     "listening" => Stage::Listening,
+                    "transcribing" => Stage::Transcribing,
                     "speaking" => Stage::Speaking,
                     _ => Stage::Opening,
                 })
@@ -174,6 +177,7 @@ mod tests {
     #[test]
     fn protocol_is_an_allowlist() {
         assert_eq!(parse("stage wake"), Some(("stage", "wake")));
+        assert_eq!(parse("stage transcribing"), Some(("stage", "transcribing")));
         assert_eq!(parse("question How far?"), Some(("question", "How far?")));
         for line in [
             "stage recording",
@@ -210,6 +214,17 @@ mod tests {
             )
         );
         assert!(v.idle());
+    }
+
+    #[test]
+    fn transcribing_is_shown_after_the_microphone_read() {
+        let mut v = Voice::default();
+        let id = v.begin(|_| Some(pipe())).unwrap();
+        v.update(id, "stage listening");
+        v.update(id, "stage transcribing");
+        assert_eq!(v.snapshot().0, "transcribing");
+        v.mute();
+        assert_eq!(v.snapshot().0, "closing");
     }
 
     #[test]

@@ -19,6 +19,10 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 19 · Local Whisper dictation
+
+Spoken questions are now transcribed on this PC by a local Whisper model instead of Windows dictation, which misheard real voices. Install it once with `scripts\setup.ps1 -Backend -Voice`, which fetches a pinned 190 MB model and checks its SHA-256. Audio stays in memory, and the panel shows **Mic off · transcribing…** while it works. The wake phrase, commands, review and stop work as before. Without the model, Windows dictation is used. Phase 19 is **100% complete** with generated speech and the real microphone device. Confirmation with the operator's own voice remains. See the [Phase 19 guide](docs/phases/phase-19.md).
+
 ## Phase 17 · Approved application control
 
 The assistant can now act in applications you register. Register Notepad or Calculator at a terminal (`uv run --locked --extra backend python -m apps.backend.hands register notepad`), then type or dictate a request and select **Do**. Local Qwen proposes up to ten steps. You approve each one in the panel while its control is outlined on screen, and the review shows every character to be typed. JARVIS acts only on windows it opened in that task, never on shells, password fields or elevated windows. Office programs are limited to navigation. Phase 17 is **100% complete** on real Notepad and Calculator windows. Ctrl+Alt+F8 stops a running step within 32 ms. See the [Phase 17 guide](docs/phases/phase-17.md).

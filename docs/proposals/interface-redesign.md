@@ -1,6 +1,6 @@
 # Proposal · Interface redesign of the desktop assistant
 
-**Status · Phase 18 approved on 19 Dec 2026 with the scope below, using Motion instead of GSAP, Performance as the default quality and the written brief (no images were supplied). Complete; see the [Phase 18 guide](../phases/phase-18.md). The operator set the idle budget at 5 % on 19 Dec 2026.** Phase 19 is not approved and needs its own explicit approval, as [AGENT.md](../../AGENT.md) requires.
+**Status · Phase 18 approved on 19 Dec 2026 with the scope below, using Motion instead of GSAP, Performance as the default quality and the written brief (no images were supplied). Complete; see the [Phase 18 guide](../phases/phase-18.md). The operator set the idle budget at 5 % on 19 Dec 2026.** The workspace phase outlined below is not approved, will take a later number (Phase 19 became local Whisper dictation) and needs its own explicit approval, as [AGENT.md](../../AGENT.md) requires.
 
 ## Problem
 

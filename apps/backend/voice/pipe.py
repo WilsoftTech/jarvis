@@ -3,12 +3,14 @@
 stdin carries one request line, then stays open. Closing it cancels the turn, which kills
 the speech child and releases the microphone. stdout carries short lines, one event each:
 
-    stage opening | wake | listening | speaking
+    stage opening | wake | listening | transcribing | speaking
     question <transcript>   a dictated question for the operator to edit and review
     reply <text>            a local command answer, also spoken
     notice <text>           why the turn ended without a result
 
 Requests: `listen` opens the default microphone for one wake phrase and one utterance.
+With the optional local Whisper model installed, the utterance is held in memory and
+transcribed offline after the microphone closes (`transcribing`). Otherwise Windows dictates.
 `speak <text>` reads a reply aloud. `fixture <utterance>` and `render <text>` use generated
 audio and memory output instead of devices, for checks only. Nothing here sends text to a
 model, runs an action or writes audio or transcripts anywhere but the parent's pipe.
@@ -25,6 +27,7 @@ from threading import Thread
 from typing import BinaryIO, Protocol
 
 from .. import emergency
+from . import whisper
 from .session import WAKE_CONFIDENCE, recognized, reply
 from .windows import SpeechError, operate
 
@@ -33,6 +36,12 @@ QUESTION_CHARS = 1024
 SPOKEN_CHARS = 320
 WAKE = {"jarvis", "hey jarvis"}
 COMMANDS = {"hello", "what time is it", "what is the date", "help", "cancel"}
+
+
+class Dictate(Protocol):
+    def __call__(
+        self, listening: Callable[[], None], transcribing: Callable[[], None]
+    ) -> Awaitable[dict]: ...
 
 
 class Speech(Protocol):
@@ -64,7 +73,13 @@ def parse(line: bytes) -> tuple[str, str]:
     raise ValueError
 
 
-async def turn(kind: str, text: str, emit: Callable[[str, str], None], speech: Speech) -> None:
+async def turn(
+    kind: str,
+    text: str,
+    emit: Callable[[str, str], None],
+    speech: Speech,
+    dictate: Dictate | None = None,
+) -> None:
     if kind in {"speak", "render"}:
         words = clean(text, SPOKEN_CHARS)
         if not words:
@@ -82,8 +97,15 @@ async def turn(kind: str, text: str, emit: Callable[[str, str], None], speech: S
         emit("notice", "Wake phrase not recognized.")
         return
     emit("stage", "opening")
-    result = await speech("dictate", lambda: emit("stage", "listening"), fixture=fixture)
-    heard = clean(recognized(result, 0.5), QUESTION_CHARS)
+    if fixture is None and dictate is not None:
+        result = await dictate(
+            lambda: emit("stage", "listening"), lambda: emit("stage", "transcribing")
+        )
+        threshold = whisper.CONFIDENCE
+    else:
+        result = await speech("dictate", lambda: emit("stage", "listening"), fixture=fixture)
+        threshold = 0.5
+    heard = clean(recognized(result, threshold), QUESTION_CHARS)
     if not heard:
         emit("notice", "Nothing clear was heard.")
         return
@@ -107,6 +129,7 @@ async def serve(
     sink: BinaryIO,
     speech: Speech = operate,
     flag: Path | None = None,
+    dictate: Dictate | None = None,
 ) -> None:
     """Run one request. Raises on invalid input, a device failure, stop or cancellation."""
     emergency.require_clear(flag)
@@ -117,7 +140,7 @@ async def serve(
         sink.flush()
 
     loop = asyncio.get_running_loop()
-    work = asyncio.ensure_future(emergency.guarded(turn(kind, text, emit, speech), flag))
+    work = asyncio.ensure_future(emergency.guarded(turn(kind, text, emit, speech, dictate), flag))
 
     def watch() -> None:
         source.read(1)
@@ -135,7 +158,8 @@ def main() -> None:
     if sys.platform != "win32":
         raise SystemExit(1)
     try:
-        asyncio.run(serve(sys.stdin.buffer.raw, sys.stdout.buffer))
+        dictate = whisper.dictate if whisper.installed() else None
+        asyncio.run(serve(sys.stdin.buffer.raw, sys.stdout.buffer, dictate=dictate))
     except (
         asyncio.CancelledError,
         emergency.EmergencyActive,

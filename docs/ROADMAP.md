@@ -1,6 +1,6 @@
 # JARVIS engineering roadmap
 
-**18 phases · 18 implementations complete**
+**19 phases · 19 implementations complete**
 
 Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately.
 
@@ -24,12 +24,13 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [16 · Voice in the assistant](phases/phase-16.md) | 100% complete | One operator-started turn in the Tauri panel with generated audio: a spoken command answered locally, a dictated question placed for review and denied, and mute, Esc and the emergency stop releasing the worker within 55 ms once the device was open. Phase 14 budgets met. Physical microphone and speakers, and the release build, not checked. |
 | [17 · Approved application control](phases/phase-17.md) | 100% complete | Registered Notepad and Calculator driven step by step in real windows, each step approved and rechecked: typing verified per character, a calculation read back, a Qwen plan with one step declined, injected document text approving nothing, and the shared stop, worker cancellation and a real Ctrl+Alt+F8 press ending typing within 84 ms. Office limited to navigation in code. Panel stop button not clicked by hand. Release build not rebuilt. Phase 14 budgets checked on battery only. |
 | [18 · Interface redesign](phases/phase-18.md) | 100% complete | Real-time Three.js core driven by host state, startup sequence, command centre, settings and design system, presentation only. 80 view checks in headless Edge with a stub host at both window sizes, including reduced motion, no WebGL and an unreachable host. Native panel test passed. In the real WebView2 on mains, Performance idles at 5.3–5.5 % of one core against 5.1–7.8 % for the Phase 17 panel, and warm Qwen answers stay within 2 % of the still core. Phase 14 budgets met on mains. Release build not rebuilt. |
+| [19 · Local Whisper dictation](phases/phase-19.md) | 100% complete | Dictated questions transcribed offline by a pinned whisper.cpp model from an in-memory microphone read. Generated speech transcribed exactly, the real microphone opened and closed, and the panel shows the microphone off while transcribing. The operator's own voice in the panel remains to be confirmed. |
 
 ## Proposals
 
 [Voice and application control in the desktop assistant](proposals/voice-and-app-control.md) proposed Phases 16 and 17. Both were approved by the operator and are complete.
 
-[Interface redesign of the desktop assistant](proposals/interface-redesign.md) proposed Phase 18, a presentation-only redesign, which the operator approved with Motion instead of GSAP. It also outlines a later Phase 19 for workspace host extensions, which is not approved. Any next phase needs explicit operator approval.
+[Interface redesign of the desktop assistant](proposals/interface-redesign.md) proposed Phase 18, a presentation-only redesign, which the operator approved with Motion instead of GSAP. It also outlines workspace host extensions, which are not approved and will take a later phase number. Phase 19 became local Whisper dictation, approved on 20 Dec 2026 ([ADR 021](decisions/ADR-021.md)). Any next phase needs explicit operator approval.
 
 ## Engineering objectives
 
@@ -53,6 +54,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | 16 | Voice in the assistant | Open the microphone for one turn from the desktop assistant. Answer fixed commands locally and place dictated questions in the reviewed question box. Optionally speak replies. | Complete a turn with generated audio in the real panel. Prove transcripts never skip review, and that mute, dismissal and emergency stop release the device. Keep the Phase 14 budgets. |
 | 17 | Approved application control | Register applications at a terminal. Turn a request into a checked plan of typed steps and approve each one in the panel, against a fresh, rechecked target. Keep Office documents on the Phase 12 tools. | Drive Notepad and Calculator in real windows, decline a step from a Qwen plan, show injected text approves nothing, and stop typing within 250 ms. Keep the Phase 14 budgets and Phase 15 data rollback. |
 | 18 | Interface redesign | Design system, bundled typefaces, a real-time Three.js core driven by host state, a startup sequence, a command centre and settings. No new host commands. | Show every host state correctly at both window sizes, never show success while disconnected, keep approvals, stop and labels unchanged, fall back without WebGL or with reduced motion, and measure the cost per quality mode. |
+| 19 | Local Whisper dictation | Replace Windows dictation for spoken questions with a local whisper.cpp model, holding audio in memory. Keep the wake phrase, commands, review and stop paths. | Transcribe spoken questions offline, show the microphone closed while transcribing, and fall back to Windows dictation without the model. |
 
 ## Requirements across all phases
 

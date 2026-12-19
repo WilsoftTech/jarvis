@@ -11,7 +11,7 @@ export const labels: Record<Phase, string> = {
 
 export const mic: Record<Stage, string> = {
   off: "Mic off", opening: "Mic on · opening…", wake: "Mic on · say “Hey Jarvis”",
-  listening: "Mic on · speak now", speaking: "Mic off · speaking", closing: "Closing mic…",
+  listening: "Mic on · speak now", transcribing: "Mic off · transcribing…", speaking: "Mic off · speaking", closing: "Closing mic…",
 };
 
 /** Step marks and words: state is never carried by colour alone. */
