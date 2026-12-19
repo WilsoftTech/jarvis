@@ -22,6 +22,10 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [14 · Performance and security](phases/phase-14.md) | 100% complete | All ten agreed budgets met on the development machine, after shortening memory vectors and reusing job store connections. One shared emergency stop latched across processes and restarts: real panels, CLIs and the runner refused to start, running processes stopped within 250 ms, and work resumed only after clearing. Denial, revocation, recovery, redaction and stop audited across every path, with a static audit test. Desktop assistant stop not run live. Voice and picker halts not checked by hand. |
 | [15 · Production release](phases/phase-15.md) | 100% complete | Signed per-user installer, integrity check, versioned data with backups and guarded restore. Clean install, upgrade, rollback, newer-data refusal and both uninstall choices passed 40 of 40 checks in a fresh offline Windows Sandbox. All six agreed release budgets and the Phase 14 budgets met on mains power on the reference machine, not reliably on battery. Test-signed only. |
 
+## Proposed, not approved
+
+[Voice and application control in the desktop assistant](proposals/voice-and-app-control.md) proposes Phase 16 (voice in the assistant) and Phase 17 (approved application control). Neither has started. Each needs explicit operator approval.
+
 ## Engineering objectives
 
 | Phase | Engineering objective | Planned work | Acceptance check |
