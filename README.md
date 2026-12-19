@@ -19,6 +19,10 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 17 · Approved application control
+
+The assistant can now act in applications you register. Register Notepad or Calculator at a terminal (`uv run --locked --extra backend python -m apps.backend.hands register notepad`), then type or dictate a request and select **Do**. Local Qwen proposes up to ten steps. You approve each one in the panel while its control is outlined on screen, and the review shows every character to be typed. JARVIS acts only on windows it opened in that task, never on shells, password fields or elevated windows. Office programs are limited to navigation. Phase 17 is **100% complete** on real Notepad and Calculator windows. The live hotkey and panel stop timings remain for the operator. See the [Phase 17 guide](docs/phases/phase-17.md).
+
 ## Phase 16 · Voice in the assistant
 
 The floating assistant can now listen. Select **🎙 Talk**, say “Hey Jarvis”, wait for **speak now**, then speak. Time, date, hello and help are answered on this PC. Any other question lands in the question box for you to correct and **Review**. Nothing is sent without your click. **■ Mute**, Esc and the emergency stop close the microphone at once. **Speak replies aloud** is off by default. Phase 16 is **100% complete** with generated audio. Physical microphone checks remain for the operator. See the [Phase 16 guide](docs/phases/phase-16.md).

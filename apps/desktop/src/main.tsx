@@ -8,6 +8,13 @@ type Stage = "off" | "opening" | "wake" | "listening" | "speaking" | "closing";
 // Host-owned microphone state: stage, result serial, result kind, result text, speak replies.
 type Hearing = [Stage, number, "" | "question" | "reply" | "notice", string, boolean];
 
+// Host-owned app-control task: stage, serial, steps (text, status, note), step under review, outcome.
+type TaskStage = "off" | "planning" | "running" | "closing";
+type TaskSnapshot = [TaskStage, number, [string, string, string][], number, string];
+const marks:Record<string,string> = {
+  waiting:"○", review:"◆", running:"…", ok:"✓", failed:"✕", declined:"–", expired:"⌛", stopped:"■"
+};
+
 const mic:Record<Stage,string> = {
   off:"Mic off", opening:"Mic on · opening…", wake:"Mic on · say “Hey Jarvis”",
   listening:"Mic on · speak now", speaking:"Mic off · speaking", closing:"Closing mic…"
@@ -40,6 +47,7 @@ const labels:Record<Phase,string> = {
 const guide = [
   {anchor:"header", title:"Move the assistant", hint:"Drag the JARVIS title to place the panel anywhere on your displays."},
   {anchor:"question", title:"Review before sending", hint:"Type a question below. Review shows the exact text before you approve or deny it."},
+  {anchor:"question", title:"Let JARVIS act", hint:"Do asks local Qwen for a short plan in apps you registered. You approve each step on its own, and the control is outlined on screen first."},
   {anchor:"mic", title:"Talk to JARVIS", hint:"Talk opens the microphone for one turn. Say “Hey Jarvis”, wait, then speak. Questions land in the box for you to review. Mute closes it at once."},
   {anchor:"stop", title:"Stop a request", hint:"Emergency stop cancels this request, stops every JARVIS window and stays on until you clear it from a terminal."},
   {anchor:"close", title:"Keep JARVIS nearby", hint:"Dismiss clears your turn and hides the panel. Click the tray icon to bring it back."},
@@ -54,6 +62,9 @@ function Assistant(){
   const [step,setStep]=useState<number|null>(null);
   const [hearing,setHearing]=useState<Hearing>(["off",0,"","",false]);
   const applied=useRef(0);
+  const [task,setTask]=useState<TaskSnapshot>(["off",0,[],0,""]);
+  const [taskStage,,taskSteps,reviewing,outcome]=task;
+  const [stepArmed,setStepArmed]=useState(0);
   const [stage,,heardKind,heardText,speakReplies]=hearing;
   const tip=step!==null && phase==="ready" ? guide[step] : null;
   useEffect(()=>{ if(phase!=="ready")setStep(null); },[phase]);
@@ -77,12 +88,22 @@ function Assistant(){
   },[phase,id]);
 
   useEffect(()=>{
+    setStepArmed(0);
+    if(!reviewing) return;
+    // Each step must be read before it can be approved, even after a quick double click.
+    const timer=window.setTimeout(()=>setStepArmed(reviewing),700);
+    return ()=>window.clearTimeout(timer);
+  },[reviewing,task[1]]);
+
+  useEffect(()=>{
     let alive=true, timer:number;
     async function poll(){
       try{
         const state=await invoke<Snapshot>("snapshot");
         const heard=await invoke<Hearing>("voice");
+        const doing=await invoke<TaskSnapshot>("task");
         if(alive){
+          setTask(prev=>JSON.stringify(prev)===JSON.stringify(doing) ? prev : doing);
           setSnapshot(prev=>prev.every((v,i)=>v===state[i]) ? prev : state);
           setHearing(prev=>prev.every((v,i)=>v===heard[i]) ? prev : heard);
           if(state[0]==="stopped") setDraft("");
@@ -105,12 +126,15 @@ function Assistant(){
     setError("");setWaiting(true);
     try{
       const result=await invoke(command,args);
-      if(result===false) setError("Use one line of up to 1,024 UTF-8 bytes.");
+      if(result===false) setError(command==="act"
+        ? "JARVIS cannot start a task now. Use one line of up to 512 bytes."
+        : command==="step" ? "That step is no longer waiting for you." : "Use one line of up to 1,024 UTF-8 bytes.");
       else setDraft("");
     }catch{ setError("Request failed. Check the desktop connection."); }
     finally{setWaiting(false);}
   }
-  const canAsk=phase==="ready"||phase==="answer"||phase==="failed";
+  const tasking=taskStage!=="off"||taskSteps.length>0||outcome!=="";
+  const canAsk=(phase==="ready"||phase==="answer"||phase==="failed")&&!tasking;
   const live=stage!=="off";
   const micOn=stage==="opening"||stage==="wake"||stage==="listening";
   async function talk(){
@@ -126,7 +150,7 @@ function Assistant(){
       <button className="dismiss" title="Dismiss to tray" aria-label="Dismiss to tray" onClick={()=>act("dismiss")}>×</button>
     </header>
     <section className={phase}>
-      <Signal busy={phase==="running"}/>
+      <Signal busy={phase==="running"||taskStage==="planning"||taskStage==="running"}/>
       {tip && step!==null ? <div className="tour" aria-live="polite">
         <div className="tag">QUICK GUIDE · {step+1} / {guide.length}</div>
         <h1>{tip.title}</h1><p>{tip.hint}</p>
@@ -136,6 +160,14 @@ function Assistant(){
             {step+1===guide.length?"Done":"Next →"}
           </button>
         </div>
+      </div> : tasking ? <div className="task" aria-live="polite">
+        <div className="tag"><i/> STEP BY STEP</div>
+        <h1>{taskStage==="planning" ? "Planning with local Qwen…" : taskStage==="off" ? "Task finished" : reviewing ? `Approve step ${reviewing}?` : "Working…"}</h1>
+        <ol>{taskSteps.map(([label,status,note],i)=><li key={i} className={status}>
+          <span className="mark">{marks[status]??"○"}</span><span>{label}{note && <small>{note}</small>}</span>
+        </li>)}</ol>
+        {reviewing>0 && <p>The control is outlined on screen. Approval runs this step only and expires in 30 seconds.</p>}
+        {outcome && <p className="outcome">{outcome}</p>}
       </div> : <>
       <div className="tag"><i/> LOCAL ASSISTANT</div>
       <h1>{labels[phase]}</h1>
@@ -154,7 +186,15 @@ function Assistant(){
     {canAsk && <form onSubmit={e=>{e.preventDefault(); if(!waiting && draft.trim())void act("propose",{question:draft});}}>
       <input aria-label="Ask JARVIS" placeholder="Ask JARVIS…" spellCheck={false} autoComplete="off" maxLength={1024} value={draft} onChange={e=>setDraft(e.target.value)}/>
       <button className="primary" disabled={waiting||!draft.trim()}>Review ↗</button>
+      <button type="button" className="doIt" title="Plan steps in registered apps" disabled={waiting||!draft.trim()}
+        onClick={()=>void act("act",{request:draft})}>Do</button>
     </form>}
+    {reviewing>0 && <div className="actions">
+      <button disabled={waiting} onClick={()=>act("step",{index:reviewing,approve:false})}>Stop task</button>
+      <button className="primary" disabled={waiting||stepArmed!==reviewing} onClick={()=>act("step",{index:reviewing,approve:true})}>Approve step {reviewing}</button>
+    </div>}
+    {tasking && !reviewing && taskStage!=="off" && <button onClick={()=>void invoke("end_task")}>Stop task</button>}
+    {tasking && taskStage==="off" && <button className="primary" onClick={()=>void invoke("end_task")}>Done</button>}
     {canAsk && <label className="speakToggle"><input type="checkbox" checked={speakReplies}
       onChange={e=>void invoke("speak_replies",{on:e.target.checked})}/> Speak replies aloud</label>}
     {phase==="review" && <div className="actions">

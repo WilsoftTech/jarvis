@@ -32,6 +32,12 @@ class Provider(Protocol):
     async def generate(self, prompt: str, *, reasoning: bool = False) -> Answer: ...
 
 
+SYSTEM = (
+    "You are JARVIS, a local text assistant. Answer clearly and concisely. "
+    "You cannot access files, use tools or perform actions."
+)
+
+
 def validate_prompt(prompt: str) -> None:
     if not prompt.strip() or len(prompt.encode("utf-8")) > MAX_PROMPT_BYTES:
         raise ValueError("Expected 1–1024 UTF-8 bytes of nonblank text")
@@ -41,8 +47,19 @@ class Ollama:
     def __init__(self, *, transport: httpx.AsyncBaseTransport | None = None):
         self.transport = transport
 
-    async def generate(self, prompt: str, *, reasoning: bool = False) -> Answer:
+    async def generate(
+        self,
+        prompt: str,
+        *,
+        reasoning: bool = False,
+        system: str = SYSTEM,
+        schema: dict | None = None,
+        max_tokens: int = MAX_OUTPUT_TOKENS,
+    ) -> Answer:
+        """schema constrains the reply to JSON. A caller's system text replaces the default."""
         validate_prompt(prompt)
+        if not 0 < max_tokens <= 1024 or len(system.encode("utf-8")) > 4096:
+            raise ValueError("Unsupported generation limits")
         started = perf_counter()
         try:
             async with (
@@ -68,14 +85,15 @@ class Ollama:
                     "prompt": prompt,
                     "stream": True,
                     "think": reasoning,
-                    "system": "You are JARVIS, a local text assistant. Answer clearly and concisely. "
-                    "You cannot access files, use tools or perform actions.",
+                    "system": system,
                     "options": {
                         "num_ctx": 2048,
                         "temperature": 0,
-                        "num_predict": REASONING_TOKENS if reasoning else MAX_OUTPUT_TOKENS,
+                        "num_predict": REASONING_TOKENS if reasoning else max_tokens,
                     },
                 }
+                if schema is not None:
+                    payload["format"] = schema
                 async with client.stream("POST", "/api/generate", json=payload) as response:
                     response.raise_for_status()
                     parts = []

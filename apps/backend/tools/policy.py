@@ -41,6 +41,7 @@ class Operation(StrEnum):
     UNDO = "Undo change"
     CALL = "Call connector tool"
     SCHEDULE = "Allow background job"
+    REGISTER = "Allow app control"
 
 
 @dataclass(frozen=True)

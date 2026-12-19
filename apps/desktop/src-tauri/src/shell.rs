@@ -1,4 +1,5 @@
 use crate::session::Session;
+use crate::task::{request_ok, Snapshot, Task};
 use crate::voice::Voice;
 use std::{
     ffi::OsString,
@@ -18,6 +19,7 @@ use tauri::{
 
 type Shared = Mutex<Session>;
 type Hearing = Mutex<Voice>;
+type Tasks = Mutex<Task>;
 
 // Where code, Python and data live. Mirrors core.config.resolve_home in the backend.
 // An installed release has app/release.json beside the executable and keeps data in the
@@ -194,6 +196,37 @@ fn hear(app: &AppHandle, request: &str) -> bool {
         .is_some()
 }
 
+// One application-control task. The request goes to the worker once; decisions follow.
+fn plan_task(app: &AppHandle, request: &str) -> bool {
+    let request = request.to_owned();
+    let handle = app.clone();
+    app.state::<Tasks>()
+        .lock()
+        .unwrap()
+        .begin(move |id| {
+            let mut child = worker("apps.backend.hands.pipe", "apps/backend/hands/pipe.py")?;
+            let mut input = child.stdin.take()?;
+            let output = child.stdout.take()?;
+            if writeln!(input, "plan {request}").is_err() {
+                drop(input);
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+            thread::spawn(move || {
+                // At most 64 KiB per task. Each line is checked against the protocol.
+                for line in BufReader::new(output.take(65536)).lines() {
+                    let Ok(line) = line else { break };
+                    handle.state::<Tasks>().lock().unwrap().update(id, &line);
+                }
+                let _ = child.wait();
+                handle.state::<Tasks>().lock().unwrap().ended(id);
+            });
+            Some(input)
+        })
+        .is_some()
+}
+
 // Reads a local answer aloud when the operator turned that on and the device is free.
 fn speak(app: &AppHandle, text: &str) {
     let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -235,7 +268,36 @@ fn decide(id: u32, approve: bool, app: AppHandle, state: State<Shared>) {
 fn dismiss(window: WebviewWindow, state: State<Shared>) {
     state.lock().unwrap().clear();
     window.state::<Hearing>().lock().unwrap().mute();
+    window.state::<Tasks>().lock().unwrap().cancel();
     let _ = window.hide();
+}
+
+#[tauri::command]
+fn task(tasks: State<Tasks>) -> Snapshot {
+    tasks.lock().unwrap().snapshot()
+}
+
+#[tauri::command]
+fn act(request: String, app: AppHandle, window: WebviewWindow) -> bool {
+    window.is_visible().unwrap_or(false)
+        && request_ok(&request)
+        && ask_allowed(&app)
+        && plan_task(&app, &request)
+}
+
+#[tauri::command]
+fn step(index: u32, approve: bool, tasks: State<Tasks>, window: WebviewWindow) -> bool {
+    // A hidden panel cannot approve. Declining is always allowed.
+    (window.is_visible().unwrap_or(false) || !approve)
+        && !emergency_active()
+        && tasks.lock().unwrap().decide(index, approve)
+}
+
+#[tauri::command]
+fn end_task(tasks: State<Tasks>) {
+    let mut task = tasks.lock().unwrap();
+    task.cancel();
+    task.clear();
 }
 
 #[tauri::command]
@@ -280,6 +342,7 @@ fn halt(state: State<Shared>) {
 fn halt_all(app: &AppHandle) {
     halt(app.state::<Shared>());
     app.state::<Hearing>().lock().unwrap().stop();
+    app.state::<Tasks>().lock().unwrap().stop();
 }
 
 #[tauri::command]
@@ -315,6 +378,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
     tauri::Builder::default()
         .manage(Shared::default())
         .manage(Hearing::default())
+        .manage(Tasks::default())
         .invoke_handler(tauri::generate_handler![
             snapshot,
             propose,
@@ -326,7 +390,11 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             voice,
             listen,
             mute,
-            speak_replies
+            speak_replies,
+            task,
+            act,
+            step,
+            end_task
         ])
         .setup(|app| {
             // One assistant per user. The OS releases this empty file lock even after a crash.

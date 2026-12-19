@@ -52,3 +52,12 @@ header .guideToggle{font:600 13px "Segoe UI";padding:6px 10px;border:1px solid #
   background:#67efff;pointer-events:none;clip-path:polygon(0 100%,17% 0,41% 31%,88% 7%,100% 29%,53% 54%,69% 82%)
 }
 [data-guide=header] strong::after,[data-guide=close] .dismiss::after{top:calc(100% + 5px);transform:scaleY(-1)}
+.doIt{background:#203a2a;color:#9ff5c0;border:1px solid #3c7a55}
+.task{width:100%;text-align:left}
+.task ol{list-style:none;padding:0;margin:10px 0;display:grid;gap:6px;max-height:190px;overflow:auto}
+.task li{display:flex;gap:10px;padding:8px 10px;border-radius:10px;background:#111e2e;font-size:14px}
+.task li span:last-child{overflow-wrap:anywhere;min-width:0}
+.task li small{display:block;color:#93a7bf;font-size:12px;margin-top:2px}
+.task li.review{outline:2px solid #67efff}
+.task li.ok .mark{color:#8df0b4}.task li.failed .mark,.task li.expired .mark{color:#ff9aa8}
+.task .outcome{color:#c9e6f5}

@@ -1,6 +1,6 @@
 # Proposal · Voice and application control in the desktop assistant
 
-**Status · Phase 16 approved on 19 Dec 2026 with the recommendations below, and complete. See the [Phase 16 guide](../phases/phase-16.md). Phase 17 is proposed, not approved.** Each phase needs separate, explicit operator approval before implementation, as [AGENT.md](../../AGENT.md) requires.
+**Status · Phase 16 approved on 19 Dec 2026 with the recommendations below, and complete. See the [Phase 16 guide](../phases/phase-16.md). Phase 17 approved on 19 Dec 2026 with the recommendations below (Notepad and Calculator only, navigation only in Office windows), and complete. See the [Phase 17 guide](../phases/phase-17.md).** Each phase needs separate, explicit operator approval before implementation, as [AGENT.md](../../AGENT.md) requires.
 
 ## Problem
 

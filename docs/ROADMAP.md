@@ -1,6 +1,6 @@
 # JARVIS engineering roadmap
 
-**16 phases · 16 implementations complete**
+**17 phases · 17 implementations complete**
 
 Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately.
 
@@ -22,10 +22,11 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [14 · Performance and security](phases/phase-14.md) | 100% complete | All ten agreed budgets met on the development machine, after shortening memory vectors and reusing job store connections. One shared emergency stop latched across processes and restarts: real panels, CLIs and the runner refused to start, running processes stopped within 250 ms, and work resumed only after clearing. Denial, revocation, recovery, redaction and stop audited across every path, with a static audit test. Desktop assistant stop not run live. Voice and picker halts not checked by hand. |
 | [15 · Production release](phases/phase-15.md) | 100% complete | Signed per-user installer, integrity check, versioned data with backups and guarded restore. Clean install, upgrade, rollback, newer-data refusal and both uninstall choices passed 40 of 40 checks in a fresh offline Windows Sandbox. All six agreed release budgets and the Phase 14 budgets met on mains power on the reference machine, not reliably on battery. Test-signed only. |
 | [16 · Voice in the assistant](phases/phase-16.md) | 100% complete | One operator-started turn in the Tauri panel with generated audio: a spoken command answered locally, a dictated question placed for review and denied, and mute, Esc and the emergency stop releasing the worker within 55 ms once the device was open. Phase 14 budgets met. Physical microphone and speakers, and the release build, not checked. |
+| [17 · Approved application control](phases/phase-17.md) | 100% complete | Registered Notepad and Calculator driven step by step in real windows, each step approved and rechecked: typing verified per character, a calculation read back, a Qwen plan with one step declined, injected document text approving nothing, and the shared stop and worker cancellation ending typing within 84 ms. Office limited to navigation in code. The real hotkey and panel stop not timed live. Release build not rebuilt. Phase 14 budgets checked on battery only. |
 
-## Proposed, not approved
+## Proposals
 
-[Voice and application control in the desktop assistant](proposals/voice-and-app-control.md) proposed Phases 16 and 17. Phase 16 was approved and is complete. Phase 17 (approved application control) has not started and needs explicit operator approval.
+[Voice and application control in the desktop assistant](proposals/voice-and-app-control.md) proposed Phases 16 and 17. Both were approved by the operator and are complete. No later phase is proposed. Any next phase needs a new proposal and explicit operator approval.
 
 ## Engineering objectives
 
@@ -47,6 +48,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | 14 | Performance and security | Optimize latency and resource use, audit permission enforcement and improve reliability. | Compare measurements with agreed budgets. Test denial, revocation, recovery, redaction and emergency stop across execution paths. |
 | 15 | Production release | Deliver a signed Windows installer, evaluation benchmarks, deployment guidance, upgrades and rollback. | Run release benchmarks on supported hardware and verify clean install, upgrade, rollback and uninstall on a fresh Windows system. |
 | 16 | Voice in the assistant | Open the microphone for one turn from the desktop assistant. Answer fixed commands locally and place dictated questions in the reviewed question box. Optionally speak replies. | Complete a turn with generated audio in the real panel. Prove transcripts never skip review, and that mute, dismissal and emergency stop release the device. Keep the Phase 14 budgets. |
+| 17 | Approved application control | Register applications at a terminal. Turn a request into a checked plan of typed steps and approve each one in the panel, against a fresh, rechecked target. Keep Office documents on the Phase 12 tools. | Drive Notepad and Calculator in real windows, decline a step from a Qwen plan, show injected text approves nothing, and stop typing within 250 ms. Keep the Phase 14 budgets and Phase 15 data rollback. |
 
 ## Requirements across all phases
 

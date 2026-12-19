@@ -5,6 +5,7 @@ import re
 import sqlite3
 import tomllib
 from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -268,6 +269,23 @@ def test_restore_puts_a_backup_back_and_saves_the_replaced_data(tmp_path):
     assert _read_memory(tmp_path / "backups" / saved) == "after upgrade"
     assert (tmp_path / "backups" / saved / "added-later.json").exists()
     assert not list(data.rglob("*.restoring"))
+
+
+def test_app_registry_is_backed_up_and_rolled_back_with_the_data(tmp_path):
+    from apps.backend.hands import registry
+
+    data = tmp_path / "data"
+    environ = {"SystemRoot": r"C:\Windows", "ProgramFiles": r"C:\Program Files"}
+    signed = {"notepad": replace(registry.preset("notepad", environ), signer="CN=Test")}
+    release.prepare(tmp_path, version="1.0.0", data_format=1, clock=clock)
+    registry.save(signed, data / "apps.json")
+    backup = release.prepare(tmp_path, version="1.0.1", data_format=1, clock=clock).backup
+    # Phase 17 adds a file, not a format: the registry is ordinary versioned data.
+    assert registry.load(tmp_path / "backups" / backup / "apps.json") == signed
+    (data / "apps.json").unlink()
+    (data / "emergency.stop").write_bytes(b"")
+    release.restore(tmp_path, backup, data_format=1, clock=clock)
+    assert registry.load(data / "apps.json") == signed
 
 
 def test_restore_refuses_unknown_names_and_newer_backups(tmp_path):
