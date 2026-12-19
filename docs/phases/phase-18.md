@@ -1,6 +1,6 @@
 # Phase 18 · Interface redesign
 
-**Implementation · complete, native panel acceptance pending.** The redesigned view passed 80 checks in headless Edge against a stub host, its unit tests, the strict type check and the build. The opt-in native panel test and a measurement in the real WebView2 were not run, because an operator's JARVIS instance was open and holds the instance lock. See [Verification](#verification).
+**Implementation · 100% complete.** The native panel test passed with the redesigned view. In the real WebView2 on mains power, Performance mode idles at 5.3–5.5 % of one core against 5.1–7.8 % for the Phase 17 panel, within the operator's budget of 5 points over the old panel, and warm Qwen answers stay within 2 % of the still core. All ten Phase 14 budgets were met on mains. Release build not rebuilt. See [Verification](#verification).
 
 Approved by the operator on 19 Dec 2026 from the [proposal](../proposals/interface-redesign.md), with Motion in place of GSAP. Presentation only: no new Tauri command, permission or authority. Reviews, deadlines, voice turns, tasks and the stop stay with the Rust host, as in [Phase 08](phase-08.md), [16](phase-16.md) and [17](phase-17.md).
 
@@ -76,18 +76,19 @@ A lost host is never shown as working or successful. The engine eases colours an
 
 - `CoreView.tsx` decides between the engine and the still SVG core. The still core is used with reduced motion, without WebGL, with a software renderer (`webgl.ts`), and after a lost context.
 - `engine.ts` is loaded with a dynamic import after first paint, in its own 580 KB chunk. It owns one `WebGLRenderer`, one timer-scheduled frame loop and every GPU resource, and disposes all of them on unmount or quality change. Each engine gets a fresh canvas.
-- All motion runs in shaders from shared uniforms. Particle positions are computed on the GPU from per-particle attributes.
+- All motion runs in shaders from one shared set of uniforms. Particle positions are computed on the GPU. Filaments and rings are each one geometry, so a frame is five draw calls.
+- **Rest.** In WebView2 on the reference laptop each presented WebGL frame costs about one point of a core, whatever the scene or CSS. So a calm state (idle, awaiting approval, error, disconnected) animates for 2.5 s after it begins, then drops to its rest cap. In Performance the rest cap is 0: the last frame is held and no loop runs until the state changes. Active states always animate.
 - Rendering stops while the panel is hidden, while the startup overlay or settings sheet covers it, and when the window is minimized.
 
 ## Graphics quality
 
-| Mode | Active cap | Calm cap | Pixel ratio | Particles | Filaments | Bloom |
-|---|---|---|---|---|---|---|
-| **Performance** (default) | 30 fps | 15 fps | 1 | 500 | 4 | No |
-| Balanced | 60 fps | 30 fps | ≤ 1.5 | 1,400 | 7 | No |
-| Cinematic | 60 fps | 60 fps | ≤ 2 | 3,200 | 10 | Yes |
+| Mode | Active | Calm, first 2.5 s | Settled calm | Pixel ratio | Particles | Filaments | Bloom |
+|---|---|---|---|---|---|---|---|
+| **Performance** (default) | 15 fps | 15 fps | Still frame | 1 | 500 | 4 | No |
+| Balanced | 60 fps | 30 fps | 30 fps | ≤ 1.5 | 1,400 | 7 | No |
+| Cinematic | 60 fps | 60 fps | 60 fps | ≤ 2 | 3,200 | 10 | Yes, low |
 
-Calm states are idle, awaiting approval, error and disconnected. If most frames over two seconds take 1.6 × their budget, the view drops one mode for the session and says so in Settings. Preferences live in WebView `localStorage` under `jarvis.view.v1` and hold no user content.
+Active states are listening, thinking, speaking, executing and success. If most frames over two seconds take 1.6 × their budget, the view drops one mode for the session and says so in Settings. Preferences live in WebView `localStorage` under `jarvis.view.v1` and hold no user content.
 
 ## Components
 
@@ -135,7 +136,7 @@ Motion brings `framer-motion`, `motion-dom` and `motion-utils` (MIT) at runtime.
 
 ## Verification
 
-On 19 Dec 2026, on the reference machine on battery:
+On 19 and 20 Dec 2026, on the reference machine:
 
 ```powershell
 cd apps/desktop
@@ -143,37 +144,60 @@ npm ci --ignore-scripts --no-audit --no-fund
 npm test
 npm run build
 cd ../..
-uv run --locked --extra browser python -B -m scripts.check_view --out <folder> --measure 8
+uv run --locked --extra browser python -B -m scripts.check_view --out <folder>
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\desktop.ps1 -BuildOnly
+cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml -- --ignored --nocapture
+uv run --locked --extra browser python -B -m scripts.measure_view --answers 12
+uv run --locked --extra backend python -B -m scripts.bench_budgets
 ```
 
-- `npm test`: 13 passed. The state machine, success settling, settings validation, render profiles and the greeting.
-- `tsc` strict with no unused locals: no errors. `npm run build`: passes.
-- `scripts.check_view`: 80 checks passed, twice in a row, in headless Edge with the Intel GPU through ANGLE. Every state at 442 × 640 and the 380 × 540 minimum showed the expected label, with no clipping and the stop, Talk and dismiss controls fully visible. Also checked: exact proposal text, approval and step arming, unchanged native test labels, Esc dismissal, keyboard reach and focus ring, the settings dialog and stored quality, quality switching, guide anchors, startup with real and unreachable hosts, skipping, Windows and in-app reduced motion, and WebGL disabled.
-- `cargo test`: 15 passed, 1 ignored. The desktop compiled against the new view.
-- Python: 495 passed, 1 skipped. Ruff clean.
-- Phase 14 budgets, run alone: 8 of 10 passed (stop to quiet 157 ms, peak working set 423 MiB). Memory search (1,161 ms) and the automation tick (139 ms) failed, as on battery in Phases 15 and 17. Phase 18 does not touch either path.
+- `npm test`: 14 passed. The state machine, success settling, settings validation, render profiles including the Performance still frame, and the greeting.
+- `tsc` strict with no unused locals: no errors. `npm run build`: passes. `npm audit`: no vulnerabilities.
+- `scripts.check_view`: 80 checks passed in headless Edge with the Intel GPU through ANGLE. Every state at 442 × 640 and the 380 × 540 minimum showed the expected label, with no clipping and the stop, Talk and dismiss controls fully visible. Also checked: exact proposal text, approval and step arming, unchanged native test labels, Esc dismissal, keyboard reach and focus ring, the settings dialog and stored quality, quality switching, guide anchors, startup with real and unreachable hosts (which claims nothing it could not check), skipping, Windows and in-app reduced motion, and WebGL disabled.
+- Native panel test, run twice with the final engine changes the second time: tray dismissal and restore, a spoken command, a dictated question reviewed and denied, mutes ending turns in 46–70 ms, denial and approval from React, a local Qwen reply, and the emergency stop releasing the voice worker in 52–55 ms. The shared stop was clear afterwards.
+- `cargo test`: 15 passed, 1 ignored. Python: 495 passed, 1 skipped. Ruff, `uv lock --check` and `uv pip check` clean.
+- Phase 14 budgets on mains power: all 10 met (stop to quiet 75 ms, memory search 445 ms, automation tick 36 ms, Qwen reasoning 2,194 ms). On battery earlier, memory search and the automation tick failed as in Phases 15 and 17.
 
 ### Measurements
 
-Main-thread time of the view's renderer process in headless Edge, median of five fresh pages over 8 s, with the stub host polling every 200 ms. GPU time is not included.
+`scripts/measure_view.py` launches the debug build with a temporary loopback debugging port, set only for that process through WebView2's `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, and reads CPU per WebView2 process type. It excludes the Rust host, which is unchanged. The Phase 17 panel was measured the same way from a build of commit `ece58a4`'s view.
 
-| View | Idle | Thinking | JS heap |
-|---|---|---|---|
-| Before (Phase 17 SVG ring) | 0.2 % | 0.6 % | 3.2 MiB |
-| Performance | 4.1 % (4.0–6.2) | 6.4 % | 9 MiB |
-| Balanced | 7.1 % | 15.7 % | 15 MiB |
-| Cinematic | 21.5 % | 18.4 % | 16 MiB |
+Idle, 15 s after a 4 s settle, mains power, display at 150 %:
 
-Profiling showed under 1 % in JavaScript. The rest is the browser presenting canvas frames. Scheduling frames on a timer and lowering the calm cap to 15 fps took Performance idle from 9.0 % to 4.1 %.
+| View | WebView2 CPU, % of one core | WebGL draws/s |
+|---|---|---|
+| Phase 17 panel | 5.1, 5.7, 7.8 | 0 |
+| Still core (reduced motion) | 4.9, 5.1 | 0 |
+| **Performance** | **5.3, 5.5** | 0 |
+| Balanced | 19.4, 19.6 | 150 |
+| Cinematic | 31.8, 32.6 | 1,140 |
+
+On battery every figure was roughly double: Phase 17 panel 11–12 %, Performance 11.3–16.4 % over eleven runs, Balanced 37–40 %, Cinematic 65–71 %.
+
+Warm local Qwen answers through the panel, Approve click to reply, 12 per side, Performance against the still core:
+
+| Run | Animated median / p95 | Still median / p95 |
+|---|---|---|
+| Mains 1 | 1,035 / 1,052 ms | 1,025 / 1,035 ms |
+| Mains 2 | 1,035 / 1,052 ms | 1,019 / 1,036 ms |
+| Battery | 1,542 / 1,753 ms | 1,522 / 1,722 ms |
+
+How the design got there, all in the real WebView2 on battery:
+
+- **The first build measured only the page's main thread in headless Edge** (4.1 %), which hid compositor and GPU work. In WebView2 the same Performance build used 25–30 % in total against 11 % for the old panel.
+- Removing the CSS mask, the backdrop blur or the page gradients changed nothing. Halving draw calls by merging filaments and rings changed nothing. Hiding the canvas saved about six points. The cost tracks presented frames.
+- At 30 fps while thinking, answers were 11 % slower at the median and 18 % at p95. At 15 fps, pooled over 36 answers, 7 % and 2 %. With the final build, 1–2 %.
+- Holding a still frame after a calm state settles brought Performance idle to the old panel's level.
+- One early battery run drew at about 26 fps at idle and was not reproduced in 16 later runs. Its cause is unknown.
 
 The entry bundle grew from 235 KB to 422 KB (React and Motion). The 3D engine is a 580 KB chunk loaded after first paint. Fonts add 82 KB.
 
 ## Limitations and open checks
 
-- **Native panel test not run.** It needs the instance lock and latches the shared stop, so it cannot run beside an open JARVIS. Run `cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml -- --ignored` after exiting JARVIS from the tray.
-- **Not measured in WebView2.** Figures above are from headless Edge. CPU and GPU of the real process tree, idle and during a Qwen answer, are still open, as is the warm Qwen answer p95 with the core running.
-- **Proposed idle budget missed.** The proposal suggested under 3 % of one core in Performance. Headless Edge measured 4.1 %. The budget was never agreed; the operator should set one after the WebView2 measurement.
-- **Release build not rebuilt.** Rebuilding would overwrite the published 1.0.0 output.
+- **Performance idle is a still frame.** After 2.5 s in a calm state the core stops moving in Performance mode. Balanced and Cinematic keep moving and cost 14 and 27 points more on mains.
+- **Active states cost CPU.** While listening, thinking, speaking or executing, Performance draws 15 frames a second, about 15 points of a core on battery.
+- **Release build not rebuilt.** Rebuilding would overwrite the published 1.0.0 output. The debug build was tested.
 - **Stage-driven audio.** No sound levels reach the view.
 - **Fixed window.** The panel stays 442 × 640 and not resizable. Sidebar, multi-screen workspace and resizing are Phase 19 candidates.
+- **Measurement port.** `scripts/measure_view.py` opens a loopback debugging port on the process it starts. It is a development tool and is not used by the shipped application.
 - **Out of scope, as proposed.** Screen preview, conversations, memory and history screens, cloud providers, pause, resume and retry.

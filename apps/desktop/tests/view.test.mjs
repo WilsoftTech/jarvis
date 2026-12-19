@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CORE_STATES, deriveCore, settle, SUCCESS_MS, coreLabel } from "../src/app/coreState.ts";
-import { DEFAULT_SETTINGS, PROFILES, greeting, lowerQuality, parseSettings } from "../src/app/settings.ts";
+import { DEFAULT_SETTINGS, PROFILES, SETTLE_MS, greeting, lowerQuality, parseSettings } from "../src/app/settings.ts";
 
 const base = {
   connected: true, phase: "ready", stage: "off", taskStage: "off",
@@ -74,7 +74,16 @@ test("default quality is the lightest", () => {
   assert.ok(PROFILES.performance.particles < PROFILES.balanced.particles);
   assert.ok(PROFILES.balanced.particles < PROFILES.cinematic.particles);
   assert.equal(PROFILES.performance.bloom, false);
-  assert.ok(PROFILES.performance.fps <= 30);
+  assert.ok(PROFILES.performance.fps <= 15);
+});
+
+test("performance holds a still frame once a calm state settles", () => {
+  // Each presented WebGL frame costs about 1 % of a core in WebView2 on the reference laptop.
+  assert.equal(PROFILES.performance.restFps, 0);
+  assert.ok(SETTLE_MS > 0 && SETTLE_MS <= 3000);
+  for (const p of Object.values(PROFILES)) {
+    assert.ok(p.restFps <= p.calmFps && p.calmFps <= p.fps);
+  }
 });
 
 test("quality only steps down", () => {

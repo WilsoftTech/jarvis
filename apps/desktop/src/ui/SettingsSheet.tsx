@@ -6,9 +6,9 @@ import { MODEL } from "../app/text.ts";
 import type { GraphicsSupport } from "../core/webgl.ts";
 
 const qualities: [Quality, string, string][] = [
-  ["performance", "Performance", "30 fps, fewest particles. Recommended alongside local models."],
-  ["balanced", "Balanced", "60 fps, more particles and filaments."],
-  ["cinematic", "Cinematic", "60 fps with bloom. Uses the most GPU."],
+  ["performance", "Performance", "15 fps while working, still when idle. Recommended alongside local models."],
+  ["balanced", "Balanced", "Always moving, up to 60 fps. Up to a quarter of a CPU core more."],
+  ["cinematic", "Cinematic", "60 fps with bloom. Up to half a CPU core more."],
 ];
 
 interface Props {

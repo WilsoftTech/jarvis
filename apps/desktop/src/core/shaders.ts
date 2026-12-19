@@ -112,7 +112,7 @@ attribute float aT;
 varying float vAlpha;
 void main(){
   float head=fract(aT-uTime*0.08);
-  vAlpha=0.08+0.6*pow(head,10.0);
+  vAlpha=0.2+0.6*pow(head,10.0);
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
 }`;
 

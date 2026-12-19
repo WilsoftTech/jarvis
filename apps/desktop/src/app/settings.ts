@@ -31,6 +31,11 @@ export interface RenderProfile {
   fps: number;
   /** Frame cap in calm states (idle, awaiting approval, error, disconnected), where motion is slow. */
   calmFps: number;
+  /**
+   * Frame cap once a calm state has settled for SETTLE_MS. 0 holds the last frame until the state
+   * changes. Each presented WebGL frame costs about 1 % of a core in WebView2 on the reference laptop.
+   */
+  restFps: number;
   /** Upper bound for devicePixelRatio. */
   pixelRatio: number;
   particles: number;
@@ -42,10 +47,13 @@ export interface RenderProfile {
 }
 
 export const PROFILES: Record<Quality, RenderProfile> = {
-  performance: { fps: 30, calmFps: 15, pixelRatio: 1, particles: 500, filaments: 4, detail: 20, bloom: false, antialias: false },
-  balanced: { fps: 60, calmFps: 30, pixelRatio: 1.5, particles: 1400, filaments: 7, detail: 36, bloom: false, antialias: true },
-  cinematic: { fps: 60, calmFps: 60, pixelRatio: 2, particles: 3200, filaments: 10, detail: 56, bloom: true, antialias: true },
+  performance: { fps: 15, calmFps: 15, restFps: 0, pixelRatio: 1, particles: 500, filaments: 4, detail: 20, bloom: false, antialias: false },
+  balanced: { fps: 60, calmFps: 30, restFps: 30, pixelRatio: 1.5, particles: 1400, filaments: 7, detail: 36, bloom: false, antialias: true },
+  cinematic: { fps: 60, calmFps: 60, restFps: 60, pixelRatio: 2, particles: 3200, filaments: 10, detail: 56, bloom: true, antialias: true },
 };
+
+/** A calm state animates at its calm cap this long before dropping to the rest cap. */
+export const SETTLE_MS = 2500;
 
 /** One step down, used when frames repeatedly miss their budget. */
 export function lowerQuality(q: Quality): Quality {

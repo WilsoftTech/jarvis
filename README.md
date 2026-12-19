@@ -113,7 +113,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\desktop.
 
 Enter a question and choose **Review**. Approve once to send it to the local Qwen model or choose **Deny**. Drag the header to reposition. Esc dismisses to the tray and cancels the turn. Left-click the tray icon to reopen. Right-click for emergency stop or exit. The Python web server is unnecessary.
 
-Since [Phase 18](docs/phases/phase-18.md) the panel shows a real-time 3D core that follows what JARVIS is doing: idle, listening, thinking, speaking, executing, awaiting approval, success, error or disconnected. A short startup sequence shows the real host checks; press any key to skip it. The sliders button opens **Settings**: graphics quality (Performance by default, Balanced, Cinematic), motion and the startup sequence. With reduced motion, a software renderer or no WebGL, the core is a still image. Check the view without the host:
+Since [Phase 18](docs/phases/phase-18.md) the panel shows a real-time 3D core that follows what JARVIS is doing: idle, listening, thinking, speaking, executing, awaiting approval, success, error or disconnected. A short startup sequence shows the real host checks; press any key to skip it. The sliders button opens **Settings**: graphics quality, motion and the startup sequence. **Performance** (default) animates while JARVIS works and holds a still frame a few seconds after it goes calm, so it costs about as much as the old panel. Balanced and Cinematic keep moving and use up to a quarter or half a CPU core more. With reduced motion, a software renderer or no WebGL, the core is a still image. Check the view without the host:
 
 ```powershell
 npm.cmd test --prefix apps/desktop

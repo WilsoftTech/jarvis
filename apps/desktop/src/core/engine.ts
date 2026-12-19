@@ -1,7 +1,7 @@
 // Real-time intelligence core. Loaded lazily, owns one WebGL context and one render loop.
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, Group, IcosahedronGeometry,
-  LineLoop, Mesh, PerspectiveCamera, Points, Scene, ShaderMaterial, Sprite, SpriteMaterial, Vector2,
+  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, Euler, Group, IcosahedronGeometry,
+  LineSegments, Mesh, PerspectiveCamera, Points, Scene, ShaderMaterial, Sprite, SpriteMaterial, Vector2,
   Vector3, WebGLRenderer,
 } from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
@@ -9,7 +9,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import type { CoreState } from "../app/coreState.ts";
-import type { RenderProfile } from "../app/settings.ts";
+import { SETTLE_MS, type RenderProfile } from "../app/settings.ts";
 import { LOOKS, type Look } from "./looks.ts";
 import * as glsl from "./shaders.ts";
 
@@ -76,6 +76,10 @@ export class CoreEngine {
   private raf = 0;
   private wait = 0;
   private fps: number;
+  private calm = false;
+  private changedAt = 0;
+  /** Settled with a rest cap of 0: the last frame is held and no loop is scheduled. */
+  private resting = false;
   private last = 0;
   private slowFrames = 0;
   private sampled = 0;
@@ -87,6 +91,7 @@ export class CoreEngine {
     this.current = live(LOOKS[state]);
     this.target = live(LOOKS[state]);
     this.fps = this.capFor(state);
+    this.calm = this.fps === profile.calmFps;
     this.uniforms = uniformsFor(this.current);
     this.renderer = new WebGLRenderer({
       canvas, antialias: profile.antialias, alpha: false,
@@ -95,7 +100,8 @@ export class CoreEngine {
     this.renderer.setClearColor(BACKGROUND, 1);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.pixelRatio));
     canvas.addEventListener("webglcontextlost", this.lost);
-    this.camera.position.set(0, 0, 5.4);
+    // Frames the outer ring (radius 1.85) inside the canvas, with room for the edge fade.
+    this.camera.position.set(0, 0, 6.6);
     this.scene.add(this.root);
     this.root.add(this.rings);
     this.buildShell();
@@ -125,50 +131,57 @@ export class CoreEngine {
     this.root.add(new Mesh(geometry, this.material(glsl.shellVertex, glsl.shellFragment)));
   }
 
+  /** Many closed loops in one geometry, drawn as line segments in a single draw call. */
+  private loops(loops: { points: Vector3[]; seed: number }[]): BufferGeometry {
+    const count = loops.reduce((n, l) => n + l.points.length, 0);
+    const pos = new Float32Array(count * 3), t = new Float32Array(count), seed = new Float32Array(count);
+    const index: number[] = [];
+    let base = 0;
+    for (const loop of loops) {
+      const n = loop.points.length;
+      loop.points.forEach((p, i) => {
+        pos.set([p.x, p.y, p.z], (base + i) * 3);
+        t[base + i] = i / n;
+        seed[base + i] = loop.seed;
+        index.push(base + i, base + ((i + 1) % n));
+      });
+      base += n;
+    }
+    const g = this.own(new BufferGeometry());
+    g.setAttribute("position", new BufferAttribute(pos, 3));
+    g.setAttribute("aT", new BufferAttribute(t, 1));
+    g.setAttribute("aSeed", new BufferAttribute(seed, 1));
+    g.setIndex(index);
+    return g;
+  }
+
   private buildFilaments() {
-    const rand = random(7);
-    const material = this.material(glsl.filamentVertex, glsl.lineFragment);
-    const points = 160;
+    const rand = random(7), points = 160, loops: { points: Vector3[]; seed: number }[] = [];
     for (let f = 0; f < this.profile.filaments; f++) {
       const axis = new Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize();
       const u = new Vector3(1, 0, 0).cross(axis).normalize();
       if (u.lengthSq() < 0.01) u.set(0, 1, 0);
       const v = axis.clone().cross(u).normalize();
       const radius = 1.04 + rand() * 0.22;
-      const pos = new Float32Array(points * 3), t = new Float32Array(points), seed = new Float32Array(points);
-      const s = rand();
-      for (let i = 0; i < points; i++) {
+      const seed = rand();
+      loops.push({ seed, points: Array.from({ length: points }, (_, i) => {
         const a = (i / points) * Math.PI * 2;
-        const p = u.clone().multiplyScalar(Math.cos(a)).add(v.clone().multiplyScalar(Math.sin(a))).multiplyScalar(radius);
-        pos.set([p.x, p.y, p.z], i * 3);
-        t[i] = i / points;
-        seed[i] = s;
-      }
-      const g = this.own(new BufferGeometry());
-      g.setAttribute("position", new BufferAttribute(pos, 3));
-      g.setAttribute("aT", new BufferAttribute(t, 1));
-      g.setAttribute("aSeed", new BufferAttribute(seed, 1));
-      this.root.add(new LineLoop(g, material));
+        return u.clone().multiplyScalar(Math.cos(a)).add(v.clone().multiplyScalar(Math.sin(a))).multiplyScalar(radius);
+      }) });
     }
+    this.root.add(new LineSegments(this.loops(loops), this.material(glsl.filamentVertex, glsl.lineFragment)));
   }
 
   private buildRings() {
-    const material = this.material(glsl.ringVertex, glsl.lineFragment);
-    const specs = [[1.55, 0.42, 0.3], [1.7, 0.62, -0.5], [1.85, 0.25, 1.1]] as const;
-    for (const [radius, squash, tilt] of specs) {
-      const n = 220, pos = new Float32Array(n * 3), t = new Float32Array(n);
-      for (let i = 0; i < n; i++) {
+    const specs = [[1.55, 0.42, 0.3], [1.7, 0.62, -0.5], [1.85, 0.25, 1.1]] as const, n = 220;
+    const loops = specs.map(([radius, squash, tilt]) => {
+      const tiltEuler = new Euler(1.2, 0, tilt);
+      return { seed: 0, points: Array.from({ length: n }, (_, i) => {
         const a = (i / n) * Math.PI * 2;
-        pos.set([Math.cos(a) * radius, Math.sin(a) * radius * squash, 0], i * 3);
-        t[i] = i / n;
-      }
-      const g = this.own(new BufferGeometry());
-      g.setAttribute("position", new BufferAttribute(pos, 3));
-      g.setAttribute("aT", new BufferAttribute(t, 1));
-      const ring = new LineLoop(g, material);
-      ring.rotation.set(1.2, 0, tilt);
-      this.rings.add(ring);
-    }
+        return new Vector3(Math.cos(a) * radius, Math.sin(a) * radius * squash, 0).applyEuler(tiltEuler);
+      }) };
+    });
+    this.rings.add(new LineSegments(this.loops(loops), this.material(glsl.ringVertex, glsl.lineFragment)));
   }
 
   private buildParticles() {
@@ -212,20 +225,30 @@ export class CoreEngine {
     const composer = new EffectComposer(this.renderer);
     composer.addPass(new RenderPass(this.scene, this.camera));
     // Strength, radius and threshold are kept low: controlled emission, not a haze.
-    composer.addPass(new UnrealBloomPass(this.renderer.getSize(new Vector2()), 0.7, 0.55, 0.05));
+    composer.addPass(new UnrealBloomPass(this.renderer.getSize(new Vector2()), 0.45, 0.4, 0.2));
     composer.addPass(new OutputPass());
     this.composer = composer;
   }
 
+  private static isCalm(state: CoreState): boolean {
+    return state === "idle" || state === "awaiting_approval" || state === "error" || state === "disconnected";
+  }
+
   private capFor(state: CoreState): number {
-    const calm = state === "idle" || state === "awaiting_approval" || state === "error" || state === "disconnected";
-    return calm ? this.profile.calmFps : this.profile.fps;
+    return CoreEngine.isCalm(state) ? this.profile.calmFps : this.profile.fps;
   }
 
   setState(state: CoreState) {
     this.target = live(LOOKS[state]);
     this.fps = this.capFor(state);
+    this.calm = CoreEngine.isCalm(state);
+    this.changedAt = performance.now();
     this.slowFrames = this.sampled = 0;
+    if (this.running && this.resting) {
+      this.resting = false;
+      this.last = performance.now();
+      this.raf = requestAnimationFrame(this.loop);
+    }
   }
 
   resize(width: number, height: number) {
@@ -236,13 +259,14 @@ export class CoreEngine {
     this.camera.updateProjectionMatrix();
     const pixel = this.renderer.getPixelRatio();
     this.uniforms.uPixel.value = pixel;
-    if (!this.running) this.frame(0);
+    if (!this.running || this.resting) this.frame(0);
   }
 
   start() {
     if (this.running || this.disposed) return;
     this.running = true;
-    this.last = performance.now();
+    this.resting = false;
+    this.last = this.changedAt = performance.now();
     this.slowFrames = this.sampled = 0;
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -253,14 +277,23 @@ export class CoreEngine {
     clearTimeout(this.wait);
   }
 
-  /** Sleeps on a timer until the next frame is due, so a capped loop does not wake at display rate. */
+  /**
+   * Sleeps on a timer until the next frame is due, so a capped loop does not wake at display rate.
+   * A settled calm state drops to the rest cap; at 0 the last frame is held until the state changes.
+   */
   private loop = (now: number) => {
     if (!this.running) return;
-    const budget = 1000 / this.fps;
+    const settled = this.calm && now - this.changedAt > SETTLE_MS;
+    const fps = settled ? this.profile.restFps : this.fps;
+    if (fps === 0) {
+      this.resting = true;
+      return;
+    }
+    const budget = 1000 / fps;
     const elapsed = now - this.last;
     if (elapsed >= budget - 4) {
       this.last = now;
-      this.watch(elapsed, budget);
+      if (!settled) this.watch(elapsed, budget);
       this.frame(Math.min(elapsed / 1000, 0.1));
     }
     const remaining = budget - (performance.now() - this.last);
