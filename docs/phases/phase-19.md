@@ -40,6 +40,7 @@ Results on 20 Dec 2026:
 - **Desktop.** 14 view tests, 16 Rust tests (one new for `transcribing`), the build, and every headless Edge view check including the new transcribing state at both window sizes.
 - **Live model.** Generated speech for “How many days are in a week”, “What time is it”, “Open the budget spreadsheet” and “Remind me to call the bank tomorrow morning” was transcribed exactly. Two seconds of silence gave no text. With the fitted window, transcription took 1.4–2.2 s and the model loaded in 0.3–0.4 s on 8 threads. Peak worker memory was 382 MiB.
 - **Live device.** The default microphone array opened in 42 ms and delivered 30 buffers in 3 s. Room noise (level 129–142) stayed below the speech threshold.
+- **Qwen instructions.** Qwen was told it was a text assistant, so it answered a spoken “Can you hear me?” with “I'm not able to hear voices”, and it invented a weather forecast. The default system prompt in [inference.py](../../apps/backend/inference.py) now says spoken questions are transcribed locally and that it has no live information. Against local Qwen 3 1.7B it then confirmed it can hear, declined weather and news, and still answered “How many days are in a week?” and “What is the capital of France?”.
 - **Download.** The pinned model was fetched, matched its size and SHA-256, and a rerun verified it without network access. On this network Python's first connections to Hugging Face were reset, so the fetch retries.
 
 ## Limits
