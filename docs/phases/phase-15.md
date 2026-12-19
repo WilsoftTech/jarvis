@@ -1,6 +1,6 @@
 # Phase 15 · Production release
 
-**Implementation · 100% complete** for a test-signed per-user release on the reference machine. Clean install, upgrade, rollback and uninstall passed all 40 checks in a fresh, offline Windows Sandbox. The release and Phase 14 budgets were met on mains power. The release budgets were proposed before measuring and still need the operator's agreement.
+**Implementation · 100% complete** for a test-signed per-user release on the reference machine. Clean install, upgrade, rollback and uninstall passed all 40 checks in a fresh, offline Windows Sandbox. The release and Phase 14 budgets were met on mains power. The operator agreed the release budgets on 19 Dec 2026.
 
 JARVIS 1.0.0 is the first release. See the [deployment guide](../deployment.md) for installing, upgrading, rolling back and uninstalling.
 
@@ -48,7 +48,7 @@ uv run --locked python -B -m scripts.bench_release
 
 ## Release benchmark
 
-The operator chose this machine, a Core Ultra 5 115U with 15.6 GiB RAM and one display, as the reference hardware. The budgets below were proposed before measuring and still need the operator's agreement. `scripts/bench_release.py` measures the built release image with a temporary per-user folder and fails on any missed or unmeasured budget.
+The operator chose this machine, a Core Ultra 5 115U with 15.6 GiB RAM and one display, as the reference hardware. The budgets below were proposed before measuring and agreed by the operator on 19 Dec 2026, after the mains-power runs. `scripts/bench_release.py` measures the built release image with a temporary per-user folder and fails on any missed or unmeasured budget.
 
 On mains power, the 1.0.0 installer was rebuilt from commit `746de7f` and measured four times on 19 Dec 2026. Every run met every budget:
 
@@ -140,7 +140,6 @@ On 19 December 2026:
 ## Limitations
 
 - **One fresh system.** The lifecycle ran in Windows Sandbox only, a Windows 11 Enterprise image with the host's build. Physical machines, Windows 10, SmartScreen and installs with Mark of the Web were not tested.
-- **Budgets not yet agreed.** The six release budgets were proposed before measuring. The operator has not yet agreed them.
 - **Test signature only.** The certificate is self-signed. Windows and SmartScreen do not trust it unless it is imported. Signatures carry no timestamp, so they stop validating when the certificate expires on 19 Dec 2027. A public release needs a trusted certificate and an RFC 3161 timestamp.
 - **Upgrade pair.** 1.0.1 is 1.0.0 with another version number. No data migration has run in a real upgrade. Migrations are tested offline only.
 - **Panels not packaged.** The control, agent, browser, voice and perception panels need Tkinter and stay in the development checkout. The browser extra is not bundled.

@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 IMAGE = ROOT / "apps" / "desktop" / "src-tauri" / "target" / "release"
 MIB = 1 << 20
 
-# Proposed for Phase 15 on the Core Ultra 5 115U reference machine, set before measuring.
+# Agreed for Phase 15 on the Core Ultra 5 115U reference machine. Set before measuring.
 BUDGETS = {
     "installer_mib": (40, "Signed installer size"),
     "installed_mib": (150, "Installed program files"),
