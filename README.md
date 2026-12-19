@@ -21,7 +21,7 @@ Use the installed Python minor version for the bootstrap. Setup syncs from uv.lo
 
 ## Phase 17 · Approved application control
 
-The assistant can now act in applications you register. Register Notepad or Calculator at a terminal (`uv run --locked --extra backend python -m apps.backend.hands register notepad`), then type or dictate a request and select **Do**. Local Qwen proposes up to ten steps. You approve each one in the panel while its control is outlined on screen, and the review shows every character to be typed. JARVIS acts only on windows it opened in that task, never on shells, password fields or elevated windows. Office programs are limited to navigation. Phase 17 is **100% complete** on real Notepad and Calculator windows. The live hotkey and panel stop timings remain for the operator. See the [Phase 17 guide](docs/phases/phase-17.md).
+The assistant can now act in applications you register. Register Notepad or Calculator at a terminal (`uv run --locked --extra backend python -m apps.backend.hands register notepad`), then type or dictate a request and select **Do**. Local Qwen proposes up to ten steps. You approve each one in the panel while its control is outlined on screen, and the review shows every character to be typed. JARVIS acts only on windows it opened in that task, never on shells, password fields or elevated windows. Office programs are limited to navigation. Phase 17 is **100% complete** on real Notepad and Calculator windows. Ctrl+Alt+F8 stops a running step within 32 ms. See the [Phase 17 guide](docs/phases/phase-17.md).
 
 ## Phase 16 · Voice in the assistant
 
