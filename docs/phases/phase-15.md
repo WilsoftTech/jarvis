@@ -1,6 +1,6 @@
 # Phase 15 · Production release
 
-**Implementation · in progress.** The release build, signing, integrity check, versioned data, backups, rollback support and release benchmark are implemented and verified on the reference machine. The acceptance check on a fresh Windows system is ready to run in Windows Sandbox. It is waiting for Windows Sandbox to be enabled.
+**Implementation · in progress.** The release build, signing, integrity check, versioned data, backups, rollback support and release benchmark are implemented and tested offline. The release budgets are not yet met reliably on the reference machine. The acceptance check on a fresh Windows system is ready to run in Windows Sandbox. It is waiting for Windows Sandbox to be enabled.
 
 JARVIS 1.0.0 is the first release. See the [deployment guide](../deployment.md) for installing, upgrading, rolling back and uninstalling.
 
@@ -40,7 +40,7 @@ On the build machine: the [desktop prerequisites](phase-08.md), the Windows SDK 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\release_cert.ps1
 uv run --locked python -B -m scripts.build_release
-uv run --locked python -B -m scripts.build_release --version 1.0.1 --allow-dirty   # Upgrade test build only
+uv run --locked python -B -m scripts.build_release --version 1.0.1   # Upgrade test build only
 uv run --locked python -B -m scripts.bench_release
 ```
 
@@ -50,16 +50,19 @@ uv run --locked python -B -m scripts.bench_release
 
 The operator chose this machine, a Core Ultra 5 115U with 15.6 GiB RAM and one display, as the reference hardware. The budgets below were proposed before measuring and still need the operator's agreement. `scripts/bench_release.py` measures the built release image with a temporary per-user folder and fails on any missed or unmeasured budget.
 
-| Budget | Limit | Measured 19 Dec 2026 | Result |
-|---|---|---|---|
-| Signed installer size | 40 MiB | 17 MiB | Pass |
-| Installed program files | 150 MiB | 57 MiB | Pass |
-| Integrity check of every program file, repeat runs | 3,000 ms | 2,024 ms | Pass |
-| Desktop worker start p95, installed runtime | 1,000 ms | 321 ms | Pass |
-| Data backup on a release change, 10,000 memory records | 2,000 ms | 877 ms | Pass |
-| Local Qwen answer p95 through the installed worker, warm | 3,000 ms | 741 ms | Pass |
+The 1.0.0 installer built from commit `a7cb3b3` was measured four times on 19 Dec 2026, on battery power:
 
-The first integrity check after a build took 2,311 ms, including antivirus scanning of new files. The answer check sends a one-word prompt through the real installed worker and local Ollama, holding stdin open as the shell does.
+| Budget | Limit | Run 1 | Run 2 | Run 3 | Run 4 |
+|---|---|---|---|---|---|
+| Signed installer size | 40 MiB | 17 MiB | 17 MiB | 17 MiB | 17 MiB |
+| Installed program files | 150 MiB | 57 MiB | 57 MiB | 57 MiB | 57 MiB |
+| Integrity check, repeat runs | 3,000 ms | 2,596 ms | Not reached | 2,086 ms | 2,147 ms |
+| Desktop worker start p95 | 1,000 ms | **1,189 ms** | **Stalled** | 367 ms | 306 ms |
+| Data backup, 10,000 memory records | 2,000 ms | 832 ms | Not reached | **2,113 ms** | 1,096 ms |
+| Local Qwen answer p95, warm | 3,000 ms | 813 ms | Not reached | 777 ms | 732 ms |
+| Result | | Fail | Fail | Fail | Pass |
+
+**The release budgets are not yet met reliably.** Run 1 followed the build directly. Its first integrity check took 22.8 s while antivirus scanned the new files. In run 2 one `import apps.backend.desktop` did not finish within 120 s, so the run stopped. The stall did not recur in five direct imports or two later runs, and its cause is unknown. A test build before the commit passed all six budgets with a worker start p95 of 321 ms. The runs need repeating on mains power with fewer background programs. The answer check sends a one-word prompt through the real installed worker and local Ollama, holding stdin open as the shell does.
 
 The Phase 14 budgets and the Phase 11 memory evaluation were run again on the same machine as release evaluation benchmarks. See [Verification](#verification).
 
@@ -109,7 +112,7 @@ On 19 December 2026:
 - 411 tests passed and one platform test was skipped. New offline tests cover the layout rule, manifest damage and malformed manifests, first use, backups before a release change, migrations in order after the backup, refusal of newer data, concurrent prepares, restore with and without the stop, unknown and newer backups, and that output carries no data content. 6 Rust unit tests passed, including the installed and development layouts and the **Data unavailable** state.
 - The 1.0.0 build staged 1,377 program files. The signed installer, executable and uninstaller carry the test certificate's thumbprint. The PSF signature on `python.exe` and `python314.dll` was unchanged by the bundler. `release verify` matched all 1,377 files in the bundled image.
 - In the bundled runtime, the emergency, release, memory, tools, automation, API, chat and desktop modules import. Tkinter is absent.
-- The release benchmark met all six budgets. That run and the two below were on battery power.
+- The release benchmark passed one of four runs of the committed build. See [Release benchmark](#release-benchmark). These runs and the two below were on battery power.
 - `scripts.eval_memory --semantic` matched Phase 14: fused recall at rank one 0.93 overall and 0.83 for paraphrases, recall at rank three 1.00, and no out-of-scope results.
 - `scripts.bench_budgets` met 8 of the 10 Phase 14 budgets and **failed two**. Memory search p95 was 1,072 ms against 500 ms, and the automation tick p95 was 137 ms against 100 ms. Phase 14 measured 463 ms and 77 ms on the same machine. The machine was on battery with 3 GB of RAM free, and every other measurement was also slower, for example local reasoning at 2,003 ms against 1,806 ms. Phase 15 did not change the search or tick code, only the default version recorded with new rows. The rerun on mains power is outstanding.
 
@@ -120,6 +123,7 @@ On 19 December 2026:
 - **Upgrade pair.** 1.0.1 is 1.0.0 with another version number. No data migration has run in a real upgrade. Migrations are tested offline only.
 - **Panels not packaged.** The control, agent, browser, voice and perception panels need Tkinter and stay in the development checkout. The browser extra is not bundled.
 - **Integrity scope.** The manifest is not signed separately. `verify` detects damage and incomplete installs, not a local program that rewrites both files and manifest. The site-packages extension modules are not Authenticode-signed.
+- **Unexplained import stall.** One worker import in the installed runtime stalled for over 120 s. The desktop shell's 95-second turn deadline would report it as a failed request. The cause is not known.
 - **Phase 14 budgets on battery.** Two Phase 14 budgets failed in the release run on battery power. They must pass again on mains power before the release is accepted.
 - **One machine.** Budgets apply to the reference machine. Other hardware can run `bench_release` and the Phase 14 scripts and add a profile.
 - **Backups grow.** A backup is taken on every release change and never deleted automatically.
