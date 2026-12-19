@@ -61,6 +61,10 @@ The [assistant](docs/phases/phase-16.md) opens the microphone for one operator-s
 
 The [assistant](docs/phases/phase-17.md) can drive applications the operator registered at a terminal. The Rust host starts one private worker per task. Local Qwen turns the request into a plan of typed steps that is checked against the registry, and the host puts one step at a time under single-use, 30-second review. The worker resolves each step's target in a window it opened itself, outlines it, and resolves it again before dispatch through a per-task native UI Automation host. Office programs are navigation only. [ADR 019](docs/decisions/ADR-019.md) records the trust boundary.
 
+## Phase 18 interface redesign
+
+The [assistant view](docs/phases/phase-18.md) adds a design system, four bundled typefaces, a lazily loaded Three.js core and a Motion startup sequence. The core's state is derived from the existing host snapshots by one pure state machine, so a lost host is never shown as working. Performance mode is the default and rendering stops when the panel is hidden or covered. No host command, permission or CSP source is added. [ADR 020](docs/decisions/ADR-020.md) records the choices.
+
 ## Phase 09 visual overlays
 
 The [guide](docs/phases/phase-09.md) highlights unique native controls from one approved locate in a click-through overlay with a drawn agent pointer. It follows live control geometry and ends on hotkey, timeout, focus loss or revocation. The desktop assistant adds an in-panel quick guide. [ADR 011](docs/decisions/ADR-011.md) records the overlay boundaries.

@@ -1,0 +1,94 @@
+// Offline tests for the view's pure logic. Run with `npm test` (Node strips the TypeScript types).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { CORE_STATES, deriveCore, settle, SUCCESS_MS, coreLabel } from "../src/app/coreState.ts";
+import { DEFAULT_SETTINGS, PROFILES, greeting, lowerQuality, parseSettings } from "../src/app/settings.ts";
+
+const base = {
+  connected: true, phase: "ready", stage: "off", taskStage: "off",
+  stepStatuses: [], reviewing: 0, outcome: "",
+};
+const core = over => deriveCore({ ...base, ...over });
+
+test("ready host is idle", () => assert.equal(core({}), "idle"));
+
+test("a lost host is disconnected whatever the last snapshot said", () => {
+  for (const phase of ["ready", "review", "running", "answer", "failed", "stopped"])
+    for (const taskStage of ["off", "planning", "running"])
+      assert.equal(core({ connected: false, phase, taskStage, stepStatuses: ["ok"] }), "disconnected");
+});
+
+test("emergency stop and unusable data are errors, above every activity", () => {
+  assert.equal(core({ phase: "stopped", stage: "listening", taskStage: "running" }), "error");
+  assert.equal(core({ phase: "unavailable" }), "error");
+});
+
+test("reviews wait for approval", () => {
+  assert.equal(core({ phase: "review" }), "awaiting_approval");
+  assert.equal(core({ taskStage: "running", reviewing: 2, stepStatuses: ["ok", "review"] }), "awaiting_approval");
+});
+
+test("microphone stages", () => {
+  for (const stage of ["opening", "wake", "listening"]) assert.equal(core({ stage }), "listening");
+  assert.equal(core({ stage: "speaking" }), "speaking");
+  assert.equal(core({ stage: "closing" }), "idle");
+});
+
+test("work in progress", () => {
+  assert.equal(core({ phase: "running" }), "thinking");
+  assert.equal(core({ taskStage: "planning" }), "thinking");
+  assert.equal(core({ taskStage: "running", stepStatuses: ["running"] }), "executing");
+});
+
+test("results", () => {
+  assert.equal(core({ phase: "answer" }), "success");
+  assert.equal(core({ phase: "failed" }), "error");
+  assert.equal(core({ stepStatuses: ["ok", "ok"], outcome: "Done" }), "success");
+  assert.equal(core({ stepStatuses: ["ok", "failed"], outcome: "Stopped" }), "error");
+  assert.equal(core({ stepStatuses: ["ok", "expired"] }), "error");
+  assert.equal(core({ stepStatuses: ["ok", "declined"], outcome: "Declined" }), "idle");
+  assert.equal(core({ outcome: "No plan" }), "idle");
+});
+
+test("every derived state has a label", () => {
+  for (const s of CORE_STATES) assert.ok(coreLabel[s].length > 0);
+});
+
+test("success settles to idle and nothing else does", () => {
+  assert.equal(settle("success", 0), "success");
+  assert.equal(settle("success", SUCCESS_MS), "idle");
+  for (const s of CORE_STATES.filter(s => s !== "success")) assert.equal(settle(s, 1e9), s);
+});
+
+test("settings accept only known values", () => {
+  assert.deepEqual(parseSettings(null), DEFAULT_SETTINGS);
+  assert.deepEqual(parseSettings("not json"), DEFAULT_SETTINGS);
+  assert.deepEqual(parseSettings("[]"), DEFAULT_SETTINGS);
+  assert.deepEqual(parseSettings('{"quality":"ultra","startup":"no","motion":1}'), DEFAULT_SETTINGS);
+  assert.deepEqual(parseSettings('{"quality":"cinematic","startup":false,"motion":"reduce","x":1}'),
+    { quality: "cinematic", startup: false, motion: "reduce" });
+});
+
+test("default quality is the lightest", () => {
+  assert.equal(DEFAULT_SETTINGS.quality, "performance");
+  assert.ok(PROFILES.performance.particles < PROFILES.balanced.particles);
+  assert.ok(PROFILES.balanced.particles < PROFILES.cinematic.particles);
+  assert.equal(PROFILES.performance.bloom, false);
+  assert.ok(PROFILES.performance.fps <= 30);
+});
+
+test("quality only steps down", () => {
+  assert.equal(lowerQuality("cinematic"), "balanced");
+  assert.equal(lowerQuality("balanced"), "performance");
+  assert.equal(lowerQuality("performance"), "performance");
+});
+
+test("greeting follows the local hour", () => {
+  assert.equal(greeting(5), "Good morning");
+  assert.equal(greeting(11), "Good morning");
+  assert.equal(greeting(12), "Good afternoon");
+  assert.equal(greeting(17), "Good afternoon");
+  assert.equal(greeting(18), "Good evening");
+  assert.equal(greeting(0), "Good evening");
+  assert.equal(greeting(4), "Good evening");
+});

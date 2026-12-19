@@ -66,6 +66,8 @@ The optional backend extra adds FastAPI, Uvicorn and HTTPX. The status endpoint 
 
 `apps/desktop` holds the npm and Cargo projects. TypeScript checks the React view and esbuild bundles assets for Tauri. The Rust session stores the review number, text, deadline and cancellation pipe. The view polls the session over local IPC. The tray handles dismissal, restoration, emergency stop and exit independently of React. The approved worker in `apps/backend/desktop.py` reuses the Python provider. See [build steps](phases/phase-08.md) and [ADR 010](decisions/ADR-010.md).
 
+esbuild splits the view into an entry bundle and a lazily loaded Three.js chunk and bundles the WOFF2 fonts. `npm test` runs the pure view tests with Node's built-in runner. `scripts/check_view.py` serves the built view to headless Edge with a stub host to check every state, accessibility and the fallbacks, and with `--measure` reports main-thread cost per quality mode. See [Phase 18](phases/phase-18.md).
+
 ## Desktop voice turns
 
 `apps/desktop/src-tauri/src/voice.rs` holds the microphone stage, the turn number and the latest result. `shell.rs` starts `voice/pipe.py` with the same fixed-module launch as the inference worker and reads at most 64 KiB of allowlisted lines from it. Closing the pipe cancels the turn. The worker wraps the Phase 07 `operate` adapter in the shared stop's `guarded`. See [Phase 16](phases/phase-16.md) and [ADR 018](decisions/ADR-018.md).

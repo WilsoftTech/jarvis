@@ -1,0 +1,14 @@
+// Host snapshot contracts. The Rust host owns every value. The view only displays them.
+
+export type Phase = "ready" | "review" | "running" | "answer" | "failed" | "stopped" | "unavailable";
+/** Question review: phase, review number, text. */
+export type Snapshot = [Phase, number, string];
+
+export type Stage = "off" | "opening" | "wake" | "listening" | "speaking" | "closing";
+/** Microphone turn: stage, result serial, result kind, result text, speak replies. */
+export type Hearing = [Stage, number, "" | "question" | "reply" | "notice", string, boolean];
+
+export type TaskStage = "off" | "planning" | "running" | "closing";
+export type StepStatus = "waiting" | "review" | "running" | "ok" | "failed" | "declined" | "expired" | "stopped";
+/** App-control task: stage, serial, steps (text, status, note), step under review, outcome. */
+export type TaskSnapshot = [TaskStage, number, [string, string, string][], number, string];

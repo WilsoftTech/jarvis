@@ -1,12 +1,21 @@
 import { build } from "esbuild";
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 
+// Start clean so stale chunks never ship.
+rmSync("dist", { recursive: true, force: true });
 mkdirSync("dist", { recursive: true });
+// The 3D core is a separate chunk loaded after first paint. Fonts are bundled locally; no CDN.
 await build({
-  entryPoints: ["src/main.tsx"], bundle: true, minify: true, outfile: "dist/main.js",
-  define: { "process.env.NODE_ENV": '"production"' }, target: "es2022"
+  entryPoints: { main: "src/main.tsx", style: "src/style.css" }, bundle: true, minify: true,
+  outdir: "dist", format: "esm", splitting: true, chunkNames: "chunks/[name]-[hash]",
+  assetNames: "fonts/[name]-[hash]", loader: { ".woff2": "file" }, legalComments: "linked",
+  define: { "process.env.NODE_ENV": '"production"' }, target: "es2022", metafile: false
 });
-for (const file of ["index.html", "style.css"]) copyFileSync("src/" + file, "dist/" + file);
+copyFileSync("src/index.html", "dist/index.html");
+mkdirSync("dist/fonts", { recursive: true });
+for (const font of ["space-grotesk", "manrope", "geist-mono", "orbitron"]) {
+  copyFileSync(`src/fonts/${font}-OFL.txt`, `dist/fonts/${font}-OFL.txt`);
+}
 
 // Single 32-bit Windows tray icon, drawn locally to match the assistant ring.
 const n = 32, size = 40 + n * n * 4 + n * 4;

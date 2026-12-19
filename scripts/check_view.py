@@ -1,0 +1,437 @@
+"""Check the built desktop view in headless Edge against a stub host.
+
+Test-only. It serves apps/desktop/dist on a fake origin and replaces the Tauri IPC with a stub,
+so every host state can be shown without the Rust host, Ollama or the microphone. The shipped
+view is not changed. Screenshots go to --out.
+
+Run after `npm run build` in apps/desktop:
+
+    uv run --locked --extra browser python -B -m scripts.check_view --out <folder>
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import mimetypes
+import statistics
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from playwright.sync_api import Browser, Page, Route, sync_playwright
+
+DIST = Path(__file__).resolve().parents[1] / "apps" / "desktop" / "dist"
+ORIGIN = "http://jarvis.test"
+_served = [DIST]  # the build being checked, replaced by --dist
+
+STUB = """
+window.__host = {snapshot: ["ready", 0, ""], voice: ["off", 0, "", "", false],
+  task: ["off", 0, [], 0, ""], fail: false, calls: []};
+window.__TAURI_INTERNALS__ = {invoke: async (cmd, args) => {
+  const h = window.__host; h.calls.push([cmd, args ?? null]);
+  if (h.fail) throw new Error("unavailable");
+  if (cmd in h) return h[cmd];
+  return ["listen", "propose", "act", "step"].includes(cmd) ? true : null;
+}};
+"""
+
+QUESTION = "What is the capital of France?"
+STEPS = [
+    ["Open Notepad", "ok", ""],
+    ["Type “hello” into the editor", "review", ""],
+    ["Read the window title", "waiting", ""],
+]
+
+# name, host state, expected status label
+STATES: list[tuple[str, dict[str, Any], str]] = [
+    ("idle", {}, "Standby"),
+    ("review", {"snapshot": ["review", 3, QUESTION]}, "Awaiting approval"),
+    ("thinking", {"snapshot": ["running", 3, QUESTION]}, "Processing"),
+    (
+        "answer",
+        {"snapshot": ["answer", 3, "Paris is the capital of France. It sits on the Seine."]},
+        "Complete",
+    ),
+    ("listening", {"voice": ["listening", 1, "", "", False]}, "Listening"),
+    ("speaking", {"voice": ["speaking", 1, "", "", True]}, "Speaking"),
+    ("task_planning", {"task": ["planning", 1, [], 0, ""]}, "Processing"),
+    ("task_review", {"task": ["running", 1, STEPS, 2, ""]}, "Awaiting approval"),
+    (
+        "task_running",
+        {"task": ["running", 1, [STEPS[0], [STEPS[1][0], "running", ""], STEPS[2]], 0, ""]},
+        "Executing",
+    ),
+    (
+        "task_failed",
+        {
+            "task": [
+                "off",
+                1,
+                [STEPS[0], [STEPS[1][0], "failed", "The field was not empty"], STEPS[2]],
+                0,
+                "Stopped after a failed step.",
+            ]
+        },
+        "Attention",
+    ),
+    ("stopped", {"snapshot": ["stopped", 0, ""]}, "Attention"),
+    ("unavailable", {"snapshot": ["unavailable", 0, ""]}, "Attention"),
+    ("disconnected", {"fail": True}, "Disconnected"),
+]
+
+
+class Checks:
+    def __init__(self) -> None:
+        self.failed = 0
+
+    def check(self, name: str, ok: bool, detail: str = "") -> None:
+        if not ok:
+            self.failed += 1
+        print(f"{'PASS' if ok else 'FAIL'}  {name}{'  · ' + detail if detail else ''}")
+
+
+def serve(route: Route) -> None:
+    path = route.request.url.removeprefix(ORIGIN).split("?")[0].lstrip("/") or "index.html"
+    root = _served[0]
+    file = (root / path).resolve()
+    if root not in file.parents or not file.is_file():
+        route.fulfill(status=404, body="")
+        return
+    kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+    if file.suffix == ".js":
+        kind = "text/javascript"
+    route.fulfill(status=200, body=file.read_bytes(), headers={"content-type": kind})
+
+
+def open_view(
+    browser: Browser, size: tuple[int, int], settings: dict[str, Any], reduced: bool = False
+) -> Page:
+    page = browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
+    if reduced:
+        page.emulate_media(reduced_motion="reduce")
+    page.add_init_script(STUB)
+    page.add_init_script(
+        f"localStorage.setItem('jarvis.view.v1', {json.dumps(json.dumps(settings))})"
+    )
+    page.route(f"{ORIGIN}/**", serve)
+    page.goto(f"{ORIGIN}/index.html")
+    page.wait_for_selector("#root > *")
+    return page
+
+
+def set_host(page: Page, state: dict[str, Any]) -> None:
+    page.evaluate(
+        """s => { Object.assign(window.__host, {snapshot: ["ready", 0, ""],
+          voice: ["off", 0, "", "", false], task: ["off", 0, [], 0, ""], fail: false}, s); }""",
+        state,
+    )
+    page.wait_for_timeout(450)
+
+
+def status(page: Page) -> str:
+    return page.locator(".status").inner_text().split("\n")[0].strip().lower()
+
+
+def fits(page: Page) -> tuple[bool, str]:
+    return page.evaluate(
+        """() => {
+          const doc = document.documentElement, issues = [];
+          if (doc.scrollWidth > innerWidth) issues.push('horizontal overflow ' + doc.scrollWidth);
+          for (const sel of ['footer .stop', 'footer .mic', 'header .dismiss']) {
+            const r = document.querySelector(sel)?.getBoundingClientRect();
+            if (!r || r.bottom > innerHeight || r.right > innerWidth || r.top < 0 || r.height < 20)
+              issues.push(sel + ' not fully visible');
+          }
+          for (const el of document.querySelectorAll('button, input, h1, p, li')) {
+            const r = el.getBoundingClientRect();
+            if (r.width && r.right > innerWidth + 0.5) issues.push('clipped ' + el.tagName + ' ' + el.textContent.slice(0, 20));
+          }
+          return [issues.length === 0, issues.join('; ')];
+        }"""
+    )
+
+
+def run_states(browser: Browser, out: Path, checks: Checks) -> None:
+    for size in [(442, 640), (380, 540)]:
+        page = open_view(
+            browser, size, {"quality": "balanced", "startup": False, "motion": "system"}
+        )
+        page.wait_for_timeout(900)
+        for name, state, label in STATES:
+            set_host(page, state)
+            page.wait_for_timeout(500 if size[0] == 442 else 150)
+            got = status(page)
+            checks.check(f"{size[0]}x{size[1]} {name} shows {label}", got == label.lower(), got)
+            ok, issues = fits(page)
+            checks.check(f"{size[0]}x{size[1]} {name} fits the window", ok, issues)
+            page.screenshot(path=out / f"{size[0]}x{size[1]}-{name}.png")
+        page.close()
+
+
+def run_behaviour(browser: Browser, out: Path, checks: Checks) -> None:
+    page = open_view(
+        browser, (442, 640), {"quality": "performance", "startup": False, "motion": "system"}
+    )
+    page.wait_for_timeout(1200)
+    mode = page.locator(".core").get_attribute("data-mode")
+    checks.check("hardware WebGL runs the real-time core", mode == "realtime", str(mode))
+
+    checks.check(
+        "first input is the question box",
+        page.evaluate("document.querySelector('input').getAttribute('aria-label')") == "Ask JARVIS",
+    )
+    page.fill("input[aria-label='Ask JARVIS']", QUESTION)
+    page.click("text=Review ↗")
+    calls = page.evaluate("window.__host.calls.filter(c => c[0] === 'propose')")
+    checks.check(
+        "Review proposes the exact text", calls == [["propose", {"question": QUESTION}]], str(calls)
+    )
+
+    set_host(page, {"snapshot": ["review", 9, QUESTION]})
+    approve = page.locator("button", has_text="Approve once")
+    early = approve.is_disabled()
+    page.wait_for_timeout(800)
+    checks.check(
+        "Approve once is disabled before 700 ms and enabled after", early and approve.is_enabled()
+    )
+    names = page.evaluate("[...document.querySelectorAll('button')].map(b => b.textContent)")
+    checks.check(
+        "native test labels unchanged", "Deny" in names and "Approve once" in names, str(names)
+    )
+
+    set_host(page, {"task": ["running", 2, STEPS, 2, ""]})
+    step = page.locator("button", has_text="Approve step 2")
+    early = step.is_disabled()
+    page.wait_for_timeout(800)
+    checks.check(
+        "Approve step is disabled before 700 ms and enabled after", early and step.is_enabled()
+    )
+    words = page.locator(".task li .word").all_inner_texts()
+    checks.check(
+        "steps carry words, not only colour",
+        words == ["COMPLETED", "AWAITING APPROVAL", "PLANNED"],
+        str(words),
+    )
+
+    set_host(page, {})
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(100)
+    checks.check(
+        "Escape dismisses to the tray",
+        page.evaluate("window.__host.calls.some(c => c[0] === 'dismiss')"),
+    )
+
+    page.evaluate("document.activeElement.blur()")
+    seen: list[str] = []
+    for _ in range(14):
+        page.keyboard.press("Tab")
+        seen.append(
+            page.evaluate(
+                "(document.activeElement.getAttribute('aria-label') || document.activeElement.textContent || '').trim()"
+            )
+        )
+    checks.check(
+        "keyboard reaches the question box, Talk and Emergency stop",
+        {"Ask JARVIS", "🎙 Talk", "■   Emergency stop"} <= {s.replace("\xa0", " ") for s in seen},
+        str(seen),
+    )
+    ring = page.evaluate("getComputedStyle(document.activeElement).boxShadow")
+    checks.check("focused control shows a focus ring", ring not in ("", "none"), ring)
+
+    page.click("button[aria-label='Settings']")
+    page.wait_for_timeout(400)
+    checks.check("settings opens as a dialog", page.locator("[role=dialog]").count() == 1)
+    page.screenshot(path=out / "442x640-settings.png")
+    page.click("text=Cinematic")
+    stored = page.evaluate("JSON.parse(localStorage.getItem('jarvis.view.v1')).quality")
+    checks.check("quality choice is stored", stored == "cinematic", str(stored))
+    page.keyboard.press("Escape")
+    page.wait_for_selector("[role=dialog]", state="detached", timeout=3000)
+    dialogs = page.locator("[role=dialog]").count()
+    dismissals = page.evaluate("window.__host.calls.filter(c => c[0] === 'dismiss').length")
+    checks.check(
+        "Escape closes settings without dismissing",
+        dialogs == 0 and dismissals == 1,
+        f"{dialogs} dialogs, {dismissals} dismissals",
+    )
+    page.wait_for_timeout(1000)
+    page.screenshot(path=out / "442x640-idle-cinematic.png")
+    checks.check(
+        "cinematic core runs", page.locator(".core").get_attribute("data-mode") == "realtime"
+    )
+
+    page.click("text=Guide")
+    page.wait_for_timeout(400)
+    page.screenshot(path=out / "442x640-guide.png")
+    checks.check("guide keeps its anchors", page.locator("main[data-guide=header]").count() == 1)
+    page.close()
+
+
+def run_startup(browser: Browser, out: Path, checks: Checks) -> None:
+    page = open_view(
+        browser, (442, 640), {"quality": "performance", "startup": True, "motion": "system"}
+    )
+    checks.check("startup shows", page.locator(".startup").count() == 1)
+    checks.check(
+        "controls exist under the startup overlay", page.locator("form input").count() == 1
+    )
+    page.wait_for_timeout(700)
+    page.screenshot(path=out / "442x640-startup-early.png")
+    page.wait_for_timeout(700)
+    page.screenshot(path=out / "442x640-startup-checks.png")
+    text = page.locator(".startup .checks").inner_text()
+    checks.check(
+        "startup reports the real host answer", "Connected" in text, text.replace("\n", " ")
+    )
+    page.wait_for_timeout(1200)
+    checks.check(
+        "startup ends by itself without a fixed wait", page.locator(".startup").count() == 0
+    )
+    page.close()
+
+    page = open_view(
+        browser, (442, 640), {"quality": "performance", "startup": True, "motion": "system"}
+    )
+    page.evaluate("window.__host.fail = true")
+    page.wait_for_timeout(1500)
+    text = page.locator(".startup .checks").inner_text() if page.locator(".startup").count() else ""
+    checks.check(
+        "startup shows an unreachable host as unavailable",
+        "Unavailable" in text,
+        text.replace("\n", " "),
+    )
+    checks.check(
+        "startup claims nothing it could not check", "Clear" not in text and "Ready" not in text
+    )
+    page.keyboard.press("x")
+    page.wait_for_timeout(600)
+    checks.check("any key skips startup", page.locator(".startup").count() == 0)
+    checks.check(
+        "no success shown while disconnected", status(page) == "disconnected", status(page)
+    )
+    page.close()
+
+
+def run_fallbacks(pw: Any, browser: Browser, out: Path, checks: Checks) -> None:
+    page = open_view(
+        browser,
+        (442, 640),
+        {"quality": "balanced", "startup": True, "motion": "system"},
+        reduced=True,
+    )
+    page.wait_for_timeout(600)
+    checks.check("Windows reduced motion skips startup", page.locator(".startup").count() == 0)
+    checks.check(
+        "Windows reduced motion uses the still core",
+        page.locator(".core").get_attribute("data-mode") == "static",
+    )
+    page.close()
+
+    page = open_view(
+        browser, (442, 640), {"quality": "balanced", "startup": False, "motion": "reduce"}
+    )
+    page.wait_for_timeout(600)
+    checks.check(
+        "reduce-motion setting uses the still core",
+        page.locator(".core").get_attribute("data-mode") == "static",
+    )
+    page.close()
+
+    nogl = pw.chromium.launch(
+        channel="msedge", headless=True, args=["--disable-webgl", "--disable-3d-apis"]
+    )
+    page = open_view(
+        nogl, (442, 640), {"quality": "cinematic", "startup": False, "motion": "system"}
+    )
+    page.wait_for_timeout(800)
+    checks.check(
+        "without WebGL the still core is shown",
+        page.locator(".core").get_attribute("data-mode") == "static"
+        and page.locator(".coreFallback").count() == 1,
+    )
+    page.screenshot(path=out / "442x640-no-webgl.png")
+    page.close()
+    nogl.close()
+
+
+def sample(
+    browser: Browser, quality: str, state: dict[str, Any], seconds: float
+) -> tuple[float, float]:
+    """Main-thread busy percentage of one core and used JS heap in MiB, for one fresh page."""
+    page = open_view(
+        browser, (442, 640), {"quality": quality, "startup": False, "motion": "system"}
+    )
+    set_host(page, state)
+    page.wait_for_timeout(1500)
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Performance.enable")
+
+    def metric(name: str) -> float:
+        return next(
+            m["value"] for m in cdp.send("Performance.getMetrics")["metrics"] if m["name"] == name
+        )
+
+    start_task, start = metric("TaskDuration"), time.perf_counter()
+    page.wait_for_timeout(seconds * 1000)
+    busy = (metric("TaskDuration") - start_task) / (time.perf_counter() - start) * 100
+    heap = metric("JSHeapUsedSize") / 2**20
+    page.close()
+    return busy, heap
+
+
+def measure(browser: Browser, seconds: float, repeat: int, qualities: list[str]) -> None:
+    """Median and range over fresh pages, per quality, idle and while thinking."""
+    for quality in qualities:
+        for state_name, state in [
+            ("idle", {}),
+            ("thinking", {"snapshot": ["running", 1, QUESTION]}),
+        ]:
+            runs = [sample(browser, quality, state, seconds) for _ in range(repeat)]
+            busy = sorted(r[0] for r in runs)
+            heap = statistics.median(r[1] for r in runs)
+            print(
+                f"MEASURE  {quality:<11} {state_name:<8} main thread median {statistics.median(busy):4.1f} %"
+                f" (range {busy[0]:.1f}–{busy[-1]:.1f}) of one core · heap {heap:4.1f} MiB · {repeat} runs"
+            )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--out", type=Path, required=True, help="folder for screenshots")
+    parser.add_argument(
+        "--measure", type=float, default=0, help="seconds per measurement, 0 to skip"
+    )
+    parser.add_argument("--repeat", type=int, default=5, help="fresh pages per measurement")
+    parser.add_argument(
+        "--qualities", default="performance,balanced,cinematic", help="comma-separated"
+    )
+    parser.add_argument("--measure-only", action="store_true", help="skip the checks")
+    parser.add_argument("--dist", type=Path, default=DIST, help="built view to serve")
+    args = parser.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    _served[0] = args.dist.resolve()
+    if not (_served[0] / "index.html").is_file():
+        print("Build the view first: npm run build in apps/desktop")
+        return 2
+    args.out.mkdir(parents=True, exist_ok=True)
+    checks = Checks()
+    steps: list[Callable[..., None]] = [run_states, run_behaviour, run_startup]
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="msedge", headless=True)
+        if not args.measure_only:
+            for step in steps:
+                step(browser, args.out, checks)
+            run_fallbacks(pw, browser, args.out, checks)
+        if args.measure:
+            measure(browser, args.measure, args.repeat, args.qualities.split(","))
+        browser.close()
+    print(f"{'FAILED' if checks.failed else 'PASSED'} with {checks.failed} failing checks")
+    return 1 if checks.failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,60 @@
+/* Design tokens. Every colour, type role, radius and duration in the view comes from here. */
+
+@font-face { font-family: "Space Grotesk"; src: url("../fonts/space-grotesk.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "Manrope"; src: url("../fonts/manrope.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("../fonts/geist-mono.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Orbitron"; src: url("../fonts/orbitron.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
+
+:root {
+  /* Surfaces */
+  --bg-0: #050810;
+  --bg-1: #0A101C;
+  --surface: #111A29;
+  --glass: rgb(17 26 41 / 0.62);
+  --line: rgb(148 163 184 / 0.14);
+  --line-strong: rgb(148 163 184 / 0.26);
+
+  /* Accents */
+  --blue: #00A8FF;
+  --cyan: #22D3EE;
+  --violet: #8B5CF6;
+
+  /* Text */
+  --text: #F1F5F9;
+  --text-2: #94A3B8;
+  --text-3: #64748B;
+
+  /* Signals */
+  --ok: #34D399;
+  --warn: #FBBF24;
+  --err: #F87171;
+
+  /* Type roles */
+  --font-display: "Space Grotesk", "Segoe UI", sans-serif;
+  --font-ui: "Manrope", "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", Consolas, monospace;
+  --font-system: "Orbitron", "Space Grotesk", sans-serif;
+
+  /* Shape and depth */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --shadow: 0 10px 30px rgb(0 0 0 / 0.35), 0 1px 0 rgb(255 255 255 / 0.03) inset;
+  --focus: 0 0 0 2px var(--bg-0), 0 0 0 4px var(--cyan);
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --fast: 140ms;
+  --slow: 320ms;
+}
+
+/* Core state colours, used by the static core and the status line. */
+[data-core=idle]              { --core-a: var(--blue);  --core-b: var(--cyan);   --core-hi: #E6FAFF; }
+[data-core=listening]         { --core-a: var(--cyan);  --core-b: #7DF3FF;       --core-hi: #F0FEFF; }
+[data-core=thinking]          { --core-a: var(--blue);  --core-b: var(--violet); --core-hi: #E6F2FF; }
+[data-core=speaking]          { --core-a: var(--cyan);  --core-b: var(--blue);   --core-hi: #F0FEFF; }
+[data-core=executing]         { --core-a: var(--blue);  --core-b: var(--violet); --core-hi: #EDE9FE; }
+[data-core=awaiting_approval] { --core-a: var(--warn);  --core-b: #F59E0B;       --core-hi: #FFF7DB; }
+[data-core=success]           { --core-a: var(--ok);    --core-b: var(--cyan);   --core-hi: #E7FFF5; }
+[data-core=error]             { --core-a: var(--err);   --core-b: #B91C1C;       --core-hi: #FFE4E4; }
+[data-core=disconnected]      { --core-a: #64748B;      --core-b: #334155;       --core-hi: #CBD5E1; }

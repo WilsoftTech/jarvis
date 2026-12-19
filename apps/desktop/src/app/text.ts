@@ -1,0 +1,31 @@
+// Interface copy. Kept together so wording stays consistent and reviewable.
+import type { Phase, Stage } from "./types.ts";
+
+/** Model the bundled worker uses. Shown as a fact of this build, not a selectable provider. */
+export const MODEL = "Qwen3 1.7B";
+
+export const labels: Record<Phase, string> = {
+  ready: "How can I help?", review: "Send this question?", running: "Thinking locally…",
+  answer: "Local response", failed: "Request unavailable", stopped: "Emergency stop active", unavailable: "Data unavailable",
+};
+
+export const mic: Record<Stage, string> = {
+  off: "Mic off", opening: "Mic on · opening…", wake: "Mic on · say “Hey Jarvis”",
+  listening: "Mic on · speak now", speaking: "Mic off · speaking", closing: "Closing mic…",
+};
+
+/** Step marks and words: state is never carried by colour alone. */
+export const stepStatus: Record<string, [mark: string, word: string]> = {
+  waiting: ["○", "Planned"], review: ["◆", "Awaiting approval"], running: ["◐", "Executing"],
+  ok: ["✓", "Completed"], failed: ["✕", "Failed"], declined: ["–", "Declined"],
+  expired: ["⌛", "Expired"], stopped: ["■", "Stopped"],
+};
+
+export const guide = [
+  { anchor: "header", title: "Move the assistant", hint: "Drag the JARVIS title to place the panel anywhere on your displays." },
+  { anchor: "question", title: "Review before sending", hint: "Type a question below. Review shows the exact text before you approve or deny it." },
+  { anchor: "question", title: "Let JARVIS act", hint: "Do asks local Qwen for a short plan in apps you registered. You approve each step on its own, and the control is outlined on screen first." },
+  { anchor: "mic", title: "Talk to JARVIS", hint: "Talk opens the microphone for one turn. Say “Hey Jarvis”, wait, then speak. Questions land in the box for you to review. Mute closes it at once." },
+  { anchor: "stop", title: "Stop a request", hint: "Emergency stop cancels this request, stops every JARVIS window and stays on until you clear it from a terminal." },
+  { anchor: "close", title: "Keep JARVIS nearby", hint: "Dismiss clears your turn and hides the panel. Click the tray icon to bring it back." },
+] as const;

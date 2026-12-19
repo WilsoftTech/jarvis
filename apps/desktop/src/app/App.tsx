@@ -1,0 +1,212 @@
+// The desktop assistant. Reviews, deadlines, voice turns, tasks and the stop belong to the Rust host;
+// this view displays them and sends the operator's clicks. Behaviour matches Phases 08–17.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { CoreView } from "../core/CoreView.tsx";
+import { graphicsSupport } from "../core/webgl.ts";
+import { SettingsSheet } from "../ui/SettingsSheet.tsx";
+import { Startup, type Check } from "../ui/Startup.tsx";
+import { TaskCenter } from "../ui/TaskCenter.tsx";
+import { coreLabel, deriveCore } from "./coreState.ts";
+import { useHost, useSettings, useSettledCore, useSystemReducedMotion } from "./hooks.ts";
+import { greeting, lowerQuality, type Quality } from "./settings.ts";
+import { guide, labels, mic, MODEL } from "./text.ts";
+
+const fade = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -6 },
+  transition: { duration: 0.22, ease: [0.2, 0.8, 0.2, 1] } } as const;
+
+export function App() {
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+  const [waiting, setWaiting] = useState(false);
+  const [armed, setArmed] = useState<number | null>(null);
+  const [step, setStep] = useState<number | null>(null);
+  const [stepArmed, setStepArmed] = useState(0);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settings, update] = useSettings();
+  const systemReduce = useSystemReducedMotion();
+  const reduced = settings.motion === "reduce" || systemReduce;
+  const [starting, setStarting] = useState(settings.startup && !reduced);
+  const [effective, setEffective] = useState<Quality>(settings.quality);
+  const settingsButton = useRef<HTMLButtonElement>(null);
+
+  const [host] = useHost({
+    dictated: text => setDraft(text),
+    stopped: () => setDraft(""),
+    failed: () => setError("Desktop connection unavailable."),
+    hid: () => { setStep(null); setDraft(""); setError(""); setSettingsOpen(false); },
+  });
+  const { snapshot: [phase, id, text], hearing, task, connected, polled, hidden } = host;
+  const [stage, , heardKind, heardText, speakReplies] = hearing;
+  const [taskStage, taskSerial, taskSteps, reviewing, outcome] = task;
+  const tasking = taskStage !== "off" || taskSteps.length > 0 || outcome !== "";
+  const tip = step !== null && phase === "ready" && !tasking ? guide[step] : null;
+
+  const derived = deriveCore({
+    connected, phase, stage, taskStage, reviewing, outcome, stepStatuses: taskSteps.map(([, s]) => s),
+  });
+  const coreState = useSettledCore(derived);
+
+  useEffect(() => { setEffective(settings.quality); }, [settings.quality]);
+  useEffect(() => { if (phase !== "ready") setStep(null); }, [phase]);
+  useEffect(() => { if (connected) setError(e => e === "Desktop connection unavailable." ? "" : e); }, [connected]);
+
+  const endStartup = useCallback(() => setStarting(false), []);
+
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (starting) { endStartup(); return; }
+      if (e.key !== "Escape") return;
+      if (settingsOpen) { setSettingsOpen(false); settingsButton.current?.focus(); }
+      else if (step !== null) setStep(null);
+      else { setDraft(""); void invoke("dismiss"); }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [step, starting, settingsOpen, endStartup]);
+
+  useEffect(() => {
+    setArmed(null);
+    if (phase !== "review") return;
+    // A double click on Review must not approve the next screen.
+    const timer = window.setTimeout(() => setArmed(id), 700);
+    return () => window.clearTimeout(timer);
+  }, [phase, id]);
+
+  useEffect(() => {
+    setStepArmed(0);
+    if (!reviewing) return;
+    // Each step must be read before it can be approved, even after a quick double click.
+    const timer = window.setTimeout(() => setStepArmed(reviewing), 700);
+    return () => window.clearTimeout(timer);
+  }, [reviewing, taskSerial]);
+
+  async function act(command: string, args?: Record<string, unknown>) {
+    setError(""); setWaiting(true);
+    try {
+      const result = await invoke(command, args);
+      if (result === false) setError(command === "act"
+        ? "JARVIS cannot start a task now. Use one line of up to 512 bytes."
+        : command === "step" ? "That step is no longer waiting for you." : "Use one line of up to 1,024 UTF-8 bytes.");
+      else setDraft("");
+    } catch { setError("Request failed. Check the desktop connection."); }
+    finally { setWaiting(false); }
+  }
+  async function talk() {
+    setError("");
+    try { if (!await invoke<boolean>("listen")) setError("The microphone is unavailable right now."); }
+    catch { setError("Request failed. Check the desktop connection."); }
+  }
+  function closeSettings() { setSettingsOpen(false); settingsButton.current?.focus(); }
+
+  const canAsk = (phase === "ready" || phase === "answer" || phase === "failed") && !tasking;
+  const live = stage !== "off";
+  const micOn = stage === "opening" || stage === "wake" || stage === "listening";
+  const graphics = graphicsSupport();
+  const compact = !!tip || tasking || !!text || phase === "review";
+  const view = tip ? "tour" : tasking ? "task" : "home";
+
+  const checks: Check[] = useMemo(() => [
+    { name: "Desktop host", value: !polled ? "Connecting…" : connected ? "Connected" : "Unavailable",
+      tone: !polled ? "pending" : connected ? "ok" : "warn" },
+    // Without an answer from the host, nothing is known about the stop or the data.
+    { name: "Emergency stop", value: !polled ? "…" : !connected ? "Unknown" : phase === "stopped" ? "Latched" : "Clear",
+      tone: !polled ? "pending" : !connected || phase === "stopped" ? "warn" : "ok" },
+    { name: "Local data", value: !polled ? "…" : !connected ? "Unknown" : phase === "unavailable" ? "Unavailable" : "Ready",
+      tone: !polled ? "pending" : !connected || phase === "unavailable" ? "warn" : "ok" },
+    { name: "Microphone", value: "Off until you press Talk", tone: "ok" },
+    { name: "Intelligence core", value: graphics === "hardware" ? "Real-time" : "Still image",
+      tone: graphics === "hardware" ? "ok" : "warn" },
+  ], [polled, connected, phase, graphics]);
+
+  return <MotionConfig reducedMotion={reduced ? "always" : "user"}>
+  <main data-guide={tip?.anchor} data-core={coreState} data-reduced={reduced}>
+    <header onMouseDown={e => { if (e.button === 0 && !(e.target as Element).closest("button")) void invoke("drag"); }}>
+      <strong>JARVIS</strong><span>WILSOFT LABS</span>
+      {phase === "ready" && !tasking && <button className="guideToggle" aria-pressed={!!tip}
+        onClick={() => setStep(tip ? null : 0)}>{tip ? "End guide" : "Guide"}</button>}
+      <button ref={settingsButton} className="iconButton settingsButton" title="Settings" aria-label="Settings"
+        aria-expanded={settingsOpen} onClick={() => setSettingsOpen(o => !o)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      </button>
+      <button className="dismiss" title="Dismiss to tray" aria-label="Dismiss to tray" onClick={() => act("dismiss")}>×</button>
+    </header>
+    <section className={phase} data-compact={compact}>
+      <CoreView state={coreState} quality={effective} reducedMotion={reduced}
+        paused={hidden || starting || settingsOpen} onSlow={() => setEffective(q => lowerQuality(q))}/>
+      <div className="status" role="status" aria-live="polite">
+        <span className="dot" aria-hidden="true"/>{coreLabel[coreState]}
+        <span className="model">Local · {MODEL}</span>
+      </div>
+      <AnimatePresence mode="popLayout" initial={false}>
+        {view === "tour" && tip && step !== null ? <motion.div key="tour" className="tour" aria-live="polite" {...fade}>
+          <div className="tag">QUICK GUIDE · {step + 1} / {guide.length}</div>
+          <h1>{tip.title}</h1><p>{tip.hint}</p>
+          <div className="tourNav">
+            <button disabled={step === 0} onClick={() => setStep(step - 1)}>Back</button>
+            <button className="primary" onClick={() => setStep(step + 1 === guide.length ? null : step + 1)}>
+              {step + 1 === guide.length ? "Done" : "Next →"}
+            </button>
+          </div>
+        </motion.div> : view === "task" ? <motion.div key="task" className="taskWrap" {...fade}>
+          <TaskCenter task={task}/>
+        </motion.div> : <motion.div key={`home-${phase}`} className="home" {...fade}>
+          <h1>{phase === "ready" ? `${greeting(new Date().getHours())}.` : labels[phase]}</h1>
+          {text && <article tabIndex={0}>{text}</article>}
+          {phase === "ready" && <p>{labels.ready} Ask a question on this PC. You’ll review it before it goes to Qwen.</p>}
+          {phase === "failed" && <p>Review expired or local inference failed. Check the backend extra and Ollama.</p>}
+          {phase === "unavailable" && <p>This installation could not prepare its data, which may come from a newer release. Run the release status command from the deployment guide, then reinstall or restore a backup.</p>}
+          {phase === "stopped" && <p>Requests are locked. Run python -m apps.backend.emergency clear, then exit from the tray and reopen.</p>}
+          {phase === "review" && <p>One question to {MODEL} on this PC. Approval expires in 30 seconds.</p>}
+          {phase === "running" && <p>Waiting for {MODEL} on this PC.</p>}
+          {!connected && <p>The desktop host is not answering. Nothing is running from this panel.</p>}
+        </motion.div>}
+      </AnimatePresence>
+    </section>
+    <AnimatePresence>
+      {error && <motion.div key="error" className="toast error" role="alert"
+        initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>{error}</motion.div>}
+    </AnimatePresence>
+    {!live && (heardKind === "reply" || heardKind === "notice") &&
+      <div aria-live="polite" className="heard">{heardKind === "reply" ? "JARVIS said: " : ""}{heardText}</div>}
+    {canAsk && <form onSubmit={e => { e.preventDefault(); if (!waiting && draft.trim()) void act("propose", { question: draft }); }}>
+      <input aria-label="Ask JARVIS" placeholder="Ask JARVIS…" spellCheck={false} autoComplete="off" maxLength={1024}
+        value={draft} onChange={e => setDraft(e.target.value)}/>
+      <button className="primary" disabled={waiting || !draft.trim()}>Review ↗</button>
+      <button type="button" className="doIt" title="Plan steps in registered apps" disabled={waiting || !draft.trim()}
+        onClick={() => void act("act", { request: draft })}>Do</button>
+    </form>}
+    {reviewing > 0 && <div className="actions">
+      <button disabled={waiting} onClick={() => act("step", { index: reviewing, approve: false })}>Stop task</button>
+      <button className="primary approve" data-armed={stepArmed === reviewing} disabled={waiting || stepArmed !== reviewing}
+        onClick={() => act("step", { index: reviewing, approve: true })}>Approve step {reviewing}</button>
+    </div>}
+    {tasking && !reviewing && taskStage !== "off" && <button className="wide" onClick={() => void invoke("end_task")}>Stop task</button>}
+    {tasking && taskStage === "off" && <button className="primary wide" onClick={() => void invoke("end_task")}>Done</button>}
+    {canAsk && <label className="speakToggle"><input type="checkbox" checked={speakReplies}
+      onChange={e => void invoke("speak_replies", { on: e.target.checked })}/> Speak replies aloud</label>}
+    {phase === "review" && <div className="actions">
+      <button disabled={waiting} onClick={() => act("decide", { id, approve: false })}>Deny</button>
+      <button className="primary approve" data-armed={armed === id} disabled={waiting || armed !== id}
+        onClick={() => act("decide", { id, approve: true })}>Approve once</button>
+    </div>}
+    {phase === "running" && <button className="wide" onClick={() => act("clear")}>Cancel request</button>}
+    <footer>
+      <div className="voice">
+        {live ? <button className="mic live" disabled={stage === "closing"} onClick={() => void invoke("mute")}>■ Mute</button>
+          : <button className="mic" disabled={!canAsk} onClick={() => void talk()}>🎙 Talk</button>}
+        <span className={micOn ? "micOn" : ""} aria-live="polite">● {mic[stage]}</span>
+      </div>
+      <button className="stop" disabled={phase === "stopped"} onClick={() => act("stop")}>■ &nbsp; Emergency stop</button>
+    </footer>
+    <AnimatePresence>
+      {settingsOpen && <SettingsSheet key="settings" settings={settings} update={update} effective={effective}
+        graphics={graphics} onClose={closeSettings}/>}
+    </AnimatePresence>
+    <AnimatePresence>
+      {starting && <Startup key="startup" checks={checks} ready={polled} onDone={endStartup}/>}
+    </AnimatePresence>
+  </main>
+  </MotionConfig>;
+}

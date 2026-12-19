@@ -1,0 +1,23 @@
+/* Startup sequence. Elements start hidden; the Motion timeline reveals them. */
+.startup {
+  position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(70% 45% at 50% 38%, rgb(0 168 255 / 0.08), transparent 70%), var(--bg-0);
+  cursor: default;
+}
+.startup .content { display: flex; flex-direction: column; align-items: center; width: 100%; }
+.startup .emblem { position: relative; width: 150px; height: 150px; display: grid; place-items: center; }
+.startup .ring { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.startup .spark {
+  width: 22px; height: 22px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, #fff 0 20%, var(--cyan) 45%, transparent 72%);
+  box-shadow: 0 0 30px 8px rgb(34 211 238 / 0.45);
+}
+.startup .wordmark { margin-top: 22px; font: 600 28px var(--font-display); letter-spacing: 0.32em; padding-left: 0.32em; opacity: 0; }
+.startup .byline { margin-top: 4px; font: 500 12px var(--font-ui); color: var(--text-2); letter-spacing: 0.04em; opacity: 0; }
+.startup .checks { list-style: none; margin: 28px 0 0; padding: 0; width: min(280px, 80%); display: grid; gap: 6px; font: 500 11px var(--font-mono); }
+.startup .checks li { display: flex; justify-content: space-between; gap: 12px; color: var(--text-2); opacity: 0; }
+.startup .checks li span:last-child { color: var(--text); }
+.startup .checks li.ok span:last-child::before { content: "● "; color: var(--ok); }
+.startup .checks li.warn span:last-child::before { content: "▲ "; color: var(--warn); }
+.startup .checks li.pending span:last-child { color: var(--text-3); }
+.startup .skip { position: absolute; bottom: 20px; font: 500 8.5px var(--font-system); letter-spacing: 0.28em; text-transform: uppercase; color: var(--text-3); }

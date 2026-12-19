@@ -1,0 +1,40 @@
+/* Central stage: intelligence core, status line and the home text. */
+section { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+
+.core {
+  position: relative; flex-shrink: 0; width: min(260px, 40dvh, 72vw); aspect-ratio: 1;
+  transition: width var(--slow) var(--ease);
+}
+section[data-compact=true] .core { width: min(110px, 18dvh); }
+.core canvas, .core .coreFallback { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The canvas is opaque for correct bloom. The mask blends its edge into the page. */
+.core canvas { -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 48%, transparent 70%); mask-image: radial-gradient(circle at 50% 50%, #000 48%, transparent 70%); }
+.core[data-mode=realtime] canvas { animation: coreIn 700ms var(--ease); }
+@keyframes coreIn { from { opacity: 0; transform: scale(0.94); } }
+.coreFallback { transition: opacity var(--slow); }
+main[data-reduced=false] .core[data-mode=static] .coreFallback { animation: breathe 4.5s ease-in-out infinite; }
+@keyframes breathe { 50% { transform: scale(1.025); opacity: 0.9; } }
+[data-core=disconnected] .coreFallback { opacity: 0.55; }
+
+.status {
+  display: flex; align-items: center; gap: 8px; margin-top: 10px;
+  font: 600 10px var(--font-system); letter-spacing: 0.22em; color: var(--text);
+}
+.status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--core-a); box-shadow: 0 0 10px var(--core-a); }
+.status .model { margin-left: 6px; padding-left: 10px; border-left: 1px solid var(--line-strong); font: 500 10px var(--font-mono); letter-spacing: 0.06em; color: var(--text-2); text-transform: none; }
+
+.home, .tour, .taskWrap { width: 100%; display: flex; flex-direction: column; align-items: center; min-height: 0; }
+.taskWrap { flex: 1; }
+h1 { font: 600 clamp(21px, 6vw, 25px)/1.2 var(--font-display); letter-spacing: -0.02em; margin: 12px 0 6px; text-align: center; }
+p { color: var(--text-2); max-width: 330px; text-align: center; line-height: 1.55; margin: 0; font-size: 13.5px; }
+article {
+  width: 100%; max-height: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65;
+  padding: 12px 16px; margin: 6px 0 12px; font-weight: 500;
+  background: var(--glass); border: 1px solid var(--line); border-radius: var(--r-md);
+}
+.home { flex: 0 1 auto; overflow: hidden; }
+section[data-compact=true] .home { flex: 1; }
+
+.tour { text-align: center; }
+.tourNav { display: flex; gap: 10px; justify-content: center; margin-top: 16px; }
+.tourNav button { padding: 8px 20px; font-size: 13.5px; }

@@ -12,6 +12,7 @@ Read this file before any change in every phase. Wilsoft Labs is building a loca
 
 - Codex and Claude Code share these rules. Use the proposed 15-phase sequence in docs/ROADMAP.md for planning. Distinguish previous milestone numbers from current acceptance evidence. Follow the trust boundaries and invariants in docs/security.md. Record verification evidence separately from independent approval.
 - Use uv with pyproject.toml and uv.lock. Run uv lock --check, uv pip check, Ruff lint and format checks and pytest. Use --extra backend for the complete suite. Keep FastAPI and Ollama out of the required foundation. See docs/phases/phase-01.md for the canonical stack. Keep security tests synthetic and isolated from the developer's .env.
+- For apps/desktop, pin npm packages exactly and run npm test, npm run build and scripts.check_view. Follow the tokens, type roles and animation ownership in docs/phases/phase-18.md. The view displays host state and never fakes it.
 
 - Use typed Python, small functions, explicit contracts and centralized validated settings. Keep routing separate from policy and adapters. Use structured event logs and safe public errors. Avoid machine paths and hidden side effects on import.
 - Keep services on loopback with least privilege. Never store plaintext credentials or log secrets, user content or sensitive paths. Use OS-protected storage when credentials become necessary. No telemetry by default.

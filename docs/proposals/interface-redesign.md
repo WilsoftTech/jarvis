@@ -1,6 +1,6 @@
 # Proposal · Interface redesign of the desktop assistant
 
-**Status · Proposed on 19 Dec 2026. Not approved.** Implementation needs explicit operator approval of the scope and decisions below, as [AGENT.md](../../AGENT.md) requires for any new phase, dependency or download.
+**Status · Phase 18 approved on 19 Dec 2026 with the scope below, using Motion instead of GSAP, Performance as the default quality and the written brief (no images were supplied). Implemented; see the [Phase 18 guide](../phases/phase-18.md).** Phase 19 is not approved and needs its own explicit approval, as [AGENT.md](../../AGENT.md) requires.
 
 ## Problem
 

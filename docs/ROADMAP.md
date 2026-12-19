@@ -1,6 +1,6 @@
 # JARVIS engineering roadmap
 
-**17 phases · 17 implementations complete**
+**18 phases · 17 implementations complete · 1 awaiting native acceptance**
 
 Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately.
 
@@ -23,12 +23,13 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [15 · Production release](phases/phase-15.md) | 100% complete | Signed per-user installer, integrity check, versioned data with backups and guarded restore. Clean install, upgrade, rollback, newer-data refusal and both uninstall choices passed 40 of 40 checks in a fresh offline Windows Sandbox. All six agreed release budgets and the Phase 14 budgets met on mains power on the reference machine, not reliably on battery. Test-signed only. |
 | [16 · Voice in the assistant](phases/phase-16.md) | 100% complete | One operator-started turn in the Tauri panel with generated audio: a spoken command answered locally, a dictated question placed for review and denied, and mute, Esc and the emergency stop releasing the worker within 55 ms once the device was open. Phase 14 budgets met. Physical microphone and speakers, and the release build, not checked. |
 | [17 · Approved application control](phases/phase-17.md) | 100% complete | Registered Notepad and Calculator driven step by step in real windows, each step approved and rechecked: typing verified per character, a calculation read back, a Qwen plan with one step declined, injected document text approving nothing, and the shared stop, worker cancellation and a real Ctrl+Alt+F8 press ending typing within 84 ms. Office limited to navigation in code. Panel stop button not clicked by hand. Release build not rebuilt. Phase 14 budgets checked on battery only. |
+| [18 · Interface redesign](phases/phase-18.md) | Implemented, native panel acceptance pending | Real-time Three.js core driven by host state, startup sequence, command centre, settings and design system, presentation only. 80 view checks in headless Edge with a stub host at both window sizes, including reduced motion, no WebGL and an unreachable host. Performance mode idles at 4.1 % of one core against 0.2 % before. Native panel test, WebView2 measurement and release build not run. |
 
 ## Proposals
 
 [Voice and application control in the desktop assistant](proposals/voice-and-app-control.md) proposed Phases 16 and 17. Both were approved by the operator and are complete.
 
-[Interface redesign of the desktop assistant](proposals/interface-redesign.md) proposes Phase 18, a presentation-only redesign, and outlines a later Phase 19 for workspace host extensions. It is not approved. Any next phase needs explicit operator approval.
+[Interface redesign of the desktop assistant](proposals/interface-redesign.md) proposed Phase 18, a presentation-only redesign, which the operator approved with Motion instead of GSAP. It also outlines a later Phase 19 for workspace host extensions, which is not approved. Any next phase needs explicit operator approval.
 
 ## Engineering objectives
 
@@ -51,6 +52,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | 15 | Production release | Deliver a signed Windows installer, evaluation benchmarks, deployment guidance, upgrades and rollback. | Run release benchmarks on supported hardware and verify clean install, upgrade, rollback and uninstall on a fresh Windows system. |
 | 16 | Voice in the assistant | Open the microphone for one turn from the desktop assistant. Answer fixed commands locally and place dictated questions in the reviewed question box. Optionally speak replies. | Complete a turn with generated audio in the real panel. Prove transcripts never skip review, and that mute, dismissal and emergency stop release the device. Keep the Phase 14 budgets. |
 | 17 | Approved application control | Register applications at a terminal. Turn a request into a checked plan of typed steps and approve each one in the panel, against a fresh, rechecked target. Keep Office documents on the Phase 12 tools. | Drive Notepad and Calculator in real windows, decline a step from a Qwen plan, show injected text approves nothing, and stop typing within 250 ms. Keep the Phase 14 budgets and Phase 15 data rollback. |
+| 18 | Interface redesign | Design system, bundled typefaces, a real-time Three.js core driven by host state, a startup sequence, a command centre and settings. No new host commands. | Show every host state correctly at both window sizes, never show success while disconnected, keep approvals, stop and labels unchanged, fall back without WebGL or with reduced motion, and measure the cost per quality mode. |
 
 ## Requirements across all phases
 
