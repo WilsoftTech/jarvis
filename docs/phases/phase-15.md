@@ -140,7 +140,7 @@ On 19 December 2026:
 ## Limitations
 
 - **One fresh system.** The lifecycle ran in Windows Sandbox only, a Windows 11 Enterprise image with the host's build. Physical machines, Windows 10, SmartScreen and installs with Mark of the Web were not tested.
-- **Test signature only.** The certificate is self-signed. Windows and SmartScreen do not trust it unless it is imported. Signatures carry no timestamp, so they stop validating when the certificate expires on 19 Dec 2027. A public release needs a trusted certificate and an RFC 3161 timestamp.
+- **Test signature only.** The certificate is self-signed. Windows and SmartScreen do not trust it unless it is imported. Signatures carry no timestamp, so they stop validating when the certificate expires on 19 Dec 2027. The operator approved publishing the test-signed 1.0.0 on GitHub as a test release. The draft has the installer, checksum and public certificate, with a test-signed warning, and the operator publishes it. A supported public release still needs a trusted certificate and an RFC 3161 timestamp.
 - **Upgrade pair.** 1.0.1 is 1.0.0 with another version number. No data migration has run in a real upgrade. Migrations are tested offline only.
 - **Panels not packaged.** The control, agent, browser, voice and perception panels need Tkinter and stay in the development checkout. The browser extra is not bundled.
 - **Integrity scope.** The manifest is not signed separately. `verify` detects damage and incomplete installs, not a local program that rewrites both files and manifest. The site-packages extension modules are not Authenticode-signed.

@@ -13,6 +13,19 @@ This guide is for the person installing, upgrading, rolling back or removing JAR
 
 The installer is per user. It needs no administrator rights and writes nothing under Program Files or `HKLM`. It never downloads anything.
 
+## Getting a release
+
+Releases are published on the [GitHub releases page](https://github.com/WilsoftTech/jarvis/releases) after the operator reviews them. Each release has the installer, `SHA256SUMS.txt` and the public test certificate `jarvis-test-signing.cer`. Current releases are **test releases**: signed with a test certificate that Windows does not trust, and meant for test machines only.
+
+Before running a downloaded installer, check that the signer is the JARVIS test certificate recorded in this repository:
+
+```powershell
+(Get-AuthenticodeSignature .\JARVIS_1.0.0_x64-setup.exe).SignerCertificate.Thumbprint
+# Expect 08F21E118597DC285E7179944E442ED879476C1F
+```
+
+The status will read `UnknownError`, meaning the root is not trusted, unless the certificate is imported as below. `HashMismatch` or `NotSigned` means the file was changed: do not run it.
+
 ## Before installing
 
 - Windows 11, 64-bit, with the Microsoft Edge WebView2 runtime, which Windows 11 includes. The installer does not fetch it. Windows 10 has not been tested.
@@ -32,7 +45,7 @@ Import-Certificate -FilePath .\jarvis-test-signing.cer -CertStoreLocation Cert:\
 Import-Certificate -FilePath .\jarvis-test-signing.cer -CertStoreLocation Cert:\LocalMachine\TrustedPublisher
 ```
 
-This makes the machine trust anything signed with that certificate. Remove both entries afterwards with `certlm.msc`. Do not distribute test-signed builds to other people.
+This makes the machine trust anything signed with that certificate. Remove both entries afterwards with `certlm.msc`. Importing is optional: the thumbprint check above already confirms who signed the file. Publish test-signed builds only as described in [security boundaries](security.md#installed-release).
 
 ## Install
 
