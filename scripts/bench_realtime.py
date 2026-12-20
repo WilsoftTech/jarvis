@@ -9,13 +9,19 @@ import argparse
 import asyncio
 import json
 import os
+from contextlib import aclosing
 from datetime import datetime
 from statistics import median
 from time import monotonic, perf_counter
 
 from apps.backend.realtime.engine import Discarded, Engine, Limit, Source
 from apps.backend.realtime.resources import Sampler, descendants
-from apps.backend.realtime.sources import display_layout, synthetic_command
+from apps.backend.realtime.sources import (
+    display_layout,
+    layouts,
+    synthetic_command,
+    synthetic_commands,
+)
 from apps.backend.voice.session import reply
 
 PHRASE = "what time is it"
@@ -58,15 +64,19 @@ async def run(seconds: float, model: bool, reasoning_age: float) -> dict:
         print(json.dumps({"alone_mean_ms": await baseline(model)}), flush=True)
 
         async def screen():
-            while True:
-                engine.observe(Source.SCREEN, await display_layout())
+            async with aclosing(layouts()) as stream:
+                async for geometry in stream:
+                    engine.observe(Source.SCREEN, geometry)
 
         async def audio():
-            while True:
-                start = monotonic()
-                command = await synthetic_command(PHRASE)
-                if command:
-                    engine.observe(Source.AUDIO, command, captured=start)
+            async with aclosing(synthetic_commands(PHRASE)) as stream:
+                while True:
+                    start = monotonic()
+                    command = await anext(stream)
+                    if command:
+                        sample = engine.observe(Source.AUDIO, command, captured=start)
+                        if sample is not None:
+                            await engine.wait_removed(sample)
 
         async def reasoning():
             while True:

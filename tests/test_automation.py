@@ -73,6 +73,16 @@ def once(store, at, message="Stretch"):
     return store.add("Break", Action.NOTIFY, {"message": message}, Trigger.ONCE, {"at": at})
 
 
+def test_due_filter_and_history_cutoff_preserve_order(store, clock, monkeypatch):
+    monkeypatch.setattr("apps.backend.automation.store.MAX_RUNS", 2)
+    jobs = [once(store, NOON + offset) for offset in (60, 90, 30)]
+    assert store.active() == jobs
+    assert store.active(due_by=NOON + 60) == [jobs[0], jobs[2]]
+    clock.now += 90
+    assert runner(store, clock).tick() == [(job.id, Outcome.DONE) for job in jobs]
+    assert [entry.job_id for entry in store.runs()] == [jobs[2].id, jobs[1].id]
+
+
 # Schedule arithmetic ---------------------------------------------------------------
 
 

@@ -243,6 +243,32 @@ class FakeWorker:
         self.thread.join()
 
 
+@pytest.mark.parametrize("removal", ["next", "latest", "overflow", "interrupt"])
+def test_pull_producers_wait_for_their_own_sample(removal):
+    async def exercise():
+        engine = Engine({Source.AUDIO: Limit(2, 10)})
+        first = engine.observe(Source.AUDIO, "same")
+        second = engine.observe(Source.AUDIO, "same")
+        a, b = [asyncio.create_task(engine.wait_removed(item)) for item in (first, second)]
+        await asyncio.sleep(0)
+        assert not a.done() and not b.done()
+        if removal == "next":
+            assert await engine.next(Source.AUDIO) is first
+        elif removal == "latest":
+            assert engine.latest(Source.AUDIO) is second
+        elif removal == "overflow":
+            engine.observe(Source.AUDIO, "new")
+        else:
+            await engine.interrupt()
+        await asyncio.wait_for(a, 1)
+        if removal in {"next", "overflow"}:
+            assert not b.done()
+            await engine.interrupt()
+        await asyncio.wait_for(b, 1)
+
+    run(exercise())
+
+
 def test_worker_adapter_returns_layout_and_kills_on_cancel():
     async def test():
         made = []

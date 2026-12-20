@@ -106,7 +106,7 @@ class Runner:
         if quiet(now, controls.quiet, self.zone):
             return []
         results = []
-        for job in self.store.active():
+        for job in self.store.active(due_by=now):
             if len(results) >= self.budget or self.stop.is_set():
                 break
             result = self._consider(job, now)

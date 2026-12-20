@@ -11,6 +11,7 @@ def test_foundation_dependency_boundary():
     deferred = {"fastapi", "httpx", "uvicorn", "ollama", "playwright", "greenlet", "pypdf"}
     assert [dep["name"] for dep in app["optional-dependencies"]["browser"]] == ["playwright"]
     assert [dep["name"] for dep in app["optional-dependencies"]["documents"]] == ["pypdf"]
+    assert [dep["name"] for dep in app["optional-dependencies"]["memory"]] == ["numpy"]
     assert "dependencies" not in packages["pypdf"]
     pending = [app]
     seen = set()
@@ -22,6 +23,7 @@ def test_foundation_dependency_boundary():
         pending.extend(packages[dep["name"]] for dep in package.get("dependencies", []))
     assert {"pydantic", "pydantic-settings"} <= seen
     assert seen.isdisjoint(deferred)
+    assert "numpy" not in seen
     assert {dep["name"] for dep in app["optional-dependencies"]["backend"]} == {
         "fastapi",
         "uvicorn",

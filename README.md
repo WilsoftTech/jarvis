@@ -19,6 +19,10 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 23 - Runtime performance
+
+For accelerated search of large local memory stores, include the optional `memory` extra alongside `backend`. Existing databases need no migration. Run `uv run --locked --extra backend --extra memory python -B -m scripts.bench_budgets` with the approved local models available. The concurrent test uses generated speech and monitor geometry. See [Phase 23](docs/phases/phase-23.md) for measurements and scope.
+
 ## Phase 22 - Voice recovery
 
 Press **Talk** for one turn. If the microphone disconnects or a turn stalls, wait for the microphone indicator to switch off, check the Windows default input and press **Talk** again. JARVIS never retries capture automatically. A successful question stays editable until you send it. See [Phase 22](docs/phases/phase-22.md) for verification and performance results.

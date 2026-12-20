@@ -1,4 +1,5 @@
 # One bounded speech operation. Never persist microphone input or recognized text.
+param([switch]$CommandStream)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -17,7 +18,8 @@ function New-EnglishVoice {
 
 try {
     Add-Type -AssemblyName System.Speech
-    $request = [Console]::ReadLine() | ConvertFrom-Json
+    $request = if ($CommandStream) { @{mode='command'; input='fixture'} }
+        else { [Console]::ReadLine() | ConvertFrom-Json }
     $culture = [Globalization.CultureInfo]::GetCultureInfo('en-US')
     $mode = $request.mode
     if ($mode -in 'speak','render') {
@@ -56,30 +58,38 @@ try {
             }
             # Pass low-confidence wake matches to Python, which applies WAKE_CONFIDENCE.
             if ($mode -eq 'wake') { $engine.UpdateRecognizerSetting('CFGConfidenceRejectionThreshold', 20) }
-            if ($request.input -ceq 'fixture') {
-                if (-not $request.text) { throw 'Missing synthetic input' }
-                $audio = [IO.MemoryStream]::new()
-                $voice = New-EnglishVoice
-                try {
+            do {
+                if ($CommandStream) {
+                    $line = [Console]::ReadLine()
+                    if ($null -eq $line) { break }
+                    if ($line -cnotin $options) { throw 'Invalid fixture' }
+                    $request.text = $line
+                }
+                if ($request.input -ceq 'fixture') {
+                    if (-not $request.text) { throw 'Missing synthetic input' }
+                    $audio = [IO.MemoryStream]::new()
+                    if (-not $voice) { $voice = New-EnglishVoice }
                     $voice.SetOutputToWaveStream($audio)
                     $voice.Speak([string]$request.text)
                     $voice.SetOutputToNull()
-                } finally { $voice.Dispose() }
-                $audio.Position = 0
-                $engine.SetInputToWaveStream($audio)
-            } elseif ($request.input -ceq 'microphone') {
-                $engine.SetInputToDefaultAudioDevice()
-            } else { throw 'Input not approved' }
-            Publish @{ready=$true}
-            $result = $engine.Recognize([TimeSpan]::FromSeconds(8))
-            $engine.SetInputToNull()
-            if ($null -eq $result) {
-                Publish @{text=''; confidence=0}
-            } else {
-                Publish @{text=$result.Text; confidence=[double]$result.Confidence}
-            }
+                    $audio.Position = 0
+                    $engine.SetInputToWaveStream($audio)
+                } elseif ($request.input -ceq 'microphone') {
+                    $engine.SetInputToDefaultAudioDevice()
+                } else { throw 'Input not approved' }
+                Publish @{ready=$true}
+                $result = $engine.Recognize([TimeSpan]::FromSeconds(8))
+                $engine.SetInputToNull()
+                if ($null -eq $result) {
+                    Publish @{text=''; confidence=0}
+                } else {
+                    Publish @{text=$result.Text; confidence=[double]$result.Confidence}
+                }
+                if ($audio) { $audio.Dispose(); $audio = $null }
+            } while ($CommandStream)
         } finally {
             $engine.Dispose()
+            if ($voice) { $voice.Dispose() }
             if ($audio) { $audio.Dispose() }
         }
     } else { throw 'Unknown mode' }

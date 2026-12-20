@@ -1,4 +1,4 @@
-"""SQLite memory store. Standard library only.
+"""SQLite memory store. Optional NumPy prefilter for large semantic searches.
 
 Durable records are opt-in, immutable and carry owner, scope, provenance and retention
 metadata. A full-text index and an optional vector index are derived from each record.
@@ -200,6 +200,36 @@ def _shorten(vector: array) -> array:
     if norm == 0 or not math.isfinite(norm):
         raise EmbeddingUnavailable
     return array("f", (value / norm for value in vector))
+
+
+def _scores(rows: sqlite3.Cursor, target: list[float], floor: float) -> dict[int, float]:
+    """Batch only the already scoped rows. Keep the original exact score and cutoff."""
+    batch = rows.fetchmany(512)
+    np = None
+    if len(batch) == 512:
+        try:
+            import numpy as np
+        except ImportError:
+            pass
+    vector = array("f")
+    scores = {}
+    while batch:
+        candidates = batch
+        if np is not None:
+            packed = b"".join(blob for _, blob in batch)
+            matrix = np.frombuffer(packed, dtype=np.float32).reshape(len(batch), len(target))
+            # Normalized vectors have sum(abs(products)) <= ~1. For <=512 terms
+            # the float64 rounding error is well below this conservative margin.
+            dots = np.einsum("ij,j->i", matrix, target, dtype=np.float64)
+            candidates = [batch[i] for i in np.flatnonzero(dots >= floor - 1e-10)]
+        for record_id, blob in candidates:
+            del vector[:]
+            vector.frombytes(blob)
+            similarity = math.sumprod(target, vector)
+            if similarity >= floor:
+                scores[record_id] = similarity
+        batch = rows.fetchmany(512)
+    return scores
 
 
 class MemoryStore:
@@ -504,26 +534,21 @@ class MemoryView:
 
     def _semantic(self, query: str) -> list[tuple[Record, float]]:
         store = self._store
-        target = store._embed_query(query)
+        # Reuse boxed query values across the scan instead of converting each
+        # float from the array once per matching record.
+        target = store._embed_query(query).tolist()
         clause, params = self._filter()
         floor = store.similarity_floor
         with store._session() as connection:
             # Score with only IDs and vectors, then read the few records that qualify.
+            connection.execute("PRAGMA mmap_size = 67108864")
             rows = connection.execute(
                 f"SELECT r.id, v.vector FROM memory_vector v "
                 f"JOIN memory_record r ON r.id = v.record_id "
                 f"WHERE v.model = ? AND v.dims = ? AND {clause}",
                 (store.embedder.model, len(target), *params),
-            ).fetchall()
-            scores = {}
-            vector = array("f")
-            for record_id, blob in rows:
-                del vector[:]
-                vector.frombytes(blob)
-                similarity = math.sumprod(target, vector)
-                # Every vector has some similarity. Only close ones count as matches.
-                if similarity >= floor:
-                    scores[record_id] = similarity
+            )
+            scores = _scores(rows, target, floor)
             best = sorted(scores, key=lambda key: (-scores[key], -key))[:CANDIDATES]
             records = {}
             if best:

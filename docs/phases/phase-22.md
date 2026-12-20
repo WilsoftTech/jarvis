@@ -43,6 +43,9 @@ successfully and the output stream passes validation.
 
 ## Runtime evidence on mains power
 
+[Phase 23](phase-23.md) records the subsequent performance work and passing
+measurements using sustained streams. The results below are the Phase 22 baseline.
+
 Run `python -B -m scripts.bench_budgets` with the backend environment and
 approved local Ollama models. The Phase 14 limits remain unchanged. Concurrent
 audio here uses synthesized Windows speech. Reasoning latency includes the age

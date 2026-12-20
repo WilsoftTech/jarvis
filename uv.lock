@@ -301,6 +301,9 @@ browser = [
 documents = [
     { name = "pypdf" },
 ]
+memory = [
+    { name = "numpy" },
+]
 voice = [
     { name = "pywhispercpp" },
 ]
@@ -315,6 +318,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", marker = "extra == 'backend'", specifier = ">=0.128,<1" },
     { name = "httpx", marker = "extra == 'backend'", specifier = ">=0.28,<1" },
+    { name = "numpy", marker = "extra == 'memory'", specifier = ">=2.5.5,<3" },
     { name = "playwright", marker = "extra == 'browser'", specifier = ">=1.66,<2" },
     { name = "pydantic", specifier = ">=2.12,<3" },
     { name = "pydantic-settings", specifier = ">=2.12,<3" },
@@ -323,7 +327,7 @@ requires-dist = [
     { name = "pywhispercpp", marker = "extra == 'voice'", specifier = ">=1.5.1,<2" },
     { name = "uvicorn", marker = "extra == 'backend'", specifier = ">=0.40,<1" },
 ]
-provides-extras = ["browser", "documents", "backend", "voice"]
+provides-extras = ["browser", "documents", "backend", "voice", "memory"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -123,6 +123,7 @@ class Engine:
         self._sequence = 0
         self._queues = {source: deque() for source in Source if source is not Source.ACTION}
         self._signals = {source: asyncio.Event() for source in self._queues}
+        self._removed = {source: asyncio.Event() for source in self._queues}
         self._pending: dict[int, Proposal] = {}
         self._tasks: set[asyncio.Task] = set()
         self._dispatching: dict[asyncio.Future, Event] = {}
@@ -177,10 +178,19 @@ class Engine:
         queue = self._queues[source]
         if len(queue) >= self._limits[source].capacity:
             queue.popleft()
+            self._removed[source].set()
             self.stats[source].overflow += 1
         queue.append(item)
         self._signals[source].set()
         return item
+
+    async def wait_removed(self, item: Observation) -> None:
+        """Let a pull source pause until delivery or discard. This is not approval."""
+        queue = self._queues[item.source]
+        removed = self._removed[item.source]
+        while any(entry is item for entry in queue):
+            removed.clear()
+            await removed.wait()
 
     def _deliver(self, item: Observation) -> Observation:
         stats = self.stats[item.source]
@@ -194,6 +204,7 @@ class Engine:
         while True:
             while queue:
                 item = queue.popleft()
+                self._removed[source].set()
                 if self._check(item, source, item.captured):
                     return self._deliver(item)
             self._signals[source].clear()
@@ -204,6 +215,7 @@ class Engine:
         queue = self._queues[source]
         while queue:
             item = queue.pop()
+            self._removed[source].set()
             if self._check(item, source, item.captured):
                 self.stats[source].superseded += len(queue)
                 queue.clear()
@@ -288,6 +300,7 @@ class Engine:
         for source, queue in self._queues.items():
             self.stats[source].interrupted += len(queue)
             queue.clear()
+            self._removed[source].set()
         self.stats[Source.ACTION].interrupted += len(self._pending)
         self._pending.clear()
         # Abort running dispatches first. A hook such as ApprovalGate.cancel may wait for

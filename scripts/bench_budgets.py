@@ -2,7 +2,7 @@
 
 Run from the project root with the backend extra and Ollama serving the approved models:
 
-    uv run --locked --extra backend python -B -m scripts.bench_budgets
+    uv run --locked --extra backend --extra memory python -B -m scripts.bench_budgets
 
 Every shared-stop measurement uses a temporary flag, never the checkout's data/emergency.stop.
 Memory records get random unit vectors so the index and scan are full size; each query is

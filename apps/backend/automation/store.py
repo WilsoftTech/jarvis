@@ -281,9 +281,15 @@ class JobStore:
             rows = db.execute(f"{_JOB}{where} ORDER BY id LIMIT ?", (MAX_LIST,)).fetchall()
         return [_job(row) for row in rows]
 
-    def active(self) -> list[Job]:
+    def active(self, *, due_by: float | None = None) -> list[Job]:
+        # File triggers can be armed with no timestamp. Keep them eligible.
+        query = f"{_JOB} WHERE state = 'active'"
+        if due_by is not None:
+            query += " AND (next_due IS NULL OR next_due <= ?)"
         with self._session() as db:
-            rows = db.execute(f"{_JOB} WHERE state = 'active' ORDER BY id").fetchall()
+            rows = db.execute(
+                query + " ORDER BY id", () if due_by is None else (due_by,)
+            ).fetchall()
         return [_job(row) for row in rows]
 
     def _transition(self, job_id: int, allowed: tuple[State, ...], new: State) -> bool:
@@ -449,8 +455,8 @@ class JobStore:
                 (outcome.value, self._now(), run_id),
             )
             db.execute(
-                "DELETE FROM automation_run WHERE id NOT IN "
-                "(SELECT id FROM automation_run ORDER BY id DESC LIMIT ?)",
+                "DELETE FROM automation_run WHERE id <= "
+                "(SELECT id FROM automation_run ORDER BY id DESC LIMIT 1 OFFSET ?)",
                 (MAX_RUNS,),
             )
 

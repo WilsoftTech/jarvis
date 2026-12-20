@@ -3,7 +3,9 @@
 import logging
 import math
 import sqlite3
+import sys
 import zlib
+from array import array
 from contextlib import closing
 
 import pytest
@@ -23,6 +25,31 @@ from apps.backend.memory.store import (
 from apps.backend.version import VERSION
 
 DAY = 86_400
+
+
+def test_batched_vector_scan_matches_scalar_at_cutoff_and_in_tail(monkeypatch):
+    vectors = [
+        array("f", values) for values in [(0.6, 0.8), (1, 0), (-1, 0), (0, 1), (0.8, 0.6)] * 207
+    ]
+    target = [1.0, 0.0]
+
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute("CREATE TABLE samples (vector BLOB)")
+        db.executemany("INSERT INTO samples VALUES (?)", [(v.tobytes(),) for v in vectors])
+
+        def scan(floor):
+            return memory._scores(db.execute("SELECT rowid, vector FROM samples"), target, floor)
+
+        cutoff = vectors[0][0]
+        thresholds = [cutoff, math.nextafter(cutoff, 1.0), -1.0]
+        expected = [
+            {i: v[0] for i, v in enumerate(vectors, 1) if v[0] >= floor} for floor in thresholds
+        ]
+        assert [scan(floor) for floor in thresholds] == expected
+        monkeypatch.setitem(sys.modules, "numpy", None)
+        assert [scan(floor) for floor in thresholds] == expected
+
+
 AXES = {
     "coffee": 0, "espresso": 0, "latte": 0,
     "dark": 1, "night": 1, "theme": 1,
