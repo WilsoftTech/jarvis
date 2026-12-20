@@ -136,7 +136,7 @@ def stage_runtime(stage: Path, env: dict) -> None:
     run(
         [uv(), "pip", "install", "--target", str(runtime / "Lib" / "site-packages"),
          "--python", str(ROOT / ".venv" / "Scripts" / "python.exe"),
-         "--require-hashes", "--no-deps", "--only-binary", ":all:", "--no-compile",
+         "--link-mode", "copy", "--require-hashes", "--no-deps", "--only-binary", ":all:", "--no-compile",
          "--no-config", "-r", str(requirements)],
         env=env,
     )  # fmt: skip
@@ -144,6 +144,27 @@ def stage_runtime(stage: Path, env: dict) -> None:
     for folder in ("bin", "Scripts"):
         shutil.rmtree(runtime / "Lib" / "site-packages" / folder, ignore_errors=True)
     requirements.unlink()
+
+
+def sign_voice_libraries(stage: Path, thumbprint: str) -> None:
+    """Sign private copies before hashing. Tauri otherwise signs DLLs during bundling."""
+    packages = stage / "runtime" / "Lib" / "site-packages"
+    patterns = ("ggml-*.dll", "whisper-*.dll", "numpy.libs/libscipy_openblas*.dll")
+    libraries = [path for pattern in patterns for path in packages.glob(pattern)]
+    if len(libraries) != 5 or any(path.stat().st_nlink != 1 for path in libraries):
+        raise BuildError("Expected five private native voice libraries")
+    run(
+        [
+            str(signtool()),
+            "sign",
+            "/sha1",
+            thumbprint,
+            "/fd",
+            "SHA256",
+            "/q",
+            *(str(path) for path in libraries),
+        ]
+    )
 
 
 def compile_payload(stage: Path, env: dict) -> None:
@@ -216,6 +237,7 @@ def main(arguments: list[str] | None = None) -> int:
         stage.mkdir(parents=True)
         stage_app(stage, files, options.version)
         stage_runtime(stage, env)
+        sign_voice_libraries(stage, thumbprint)
         compile_payload(stage, env)
         # Exercise native wheels under the isolated embedded interpreter before signing.
         run(
@@ -234,6 +256,8 @@ def main(arguments: list[str] | None = None) -> int:
         )
         print(f"Staged {len(manifest['files'])} program files for {options.version}.")
         installer = bundle(stage, options.version, thumbprint, env)
+        if not release.verify(stage).ok:
+            raise BuildError("Program files changed during bundling")
         if signer(installer) != thumbprint:
             raise BuildError("The installer is not signed with the release certificate")
         out = OUTPUT / options.version

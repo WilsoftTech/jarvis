@@ -19,6 +19,10 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 20 - Windows release integration
+
+JARVIS 1.1.0 packages the redesigned desktop, single-turn voice, approved application control and the Whisper runtime. Phase 20 is **100% complete** for the local test-signed build. All 60 offline Sandbox checks and the separate standard-user application control check passed. Follow the [deployment guide](docs/deployment.md#installed-voice-and-application-control) to select a verified local model and register apps. See [Phase 20](docs/phases/phase-20.md) for the acceptance checks.
+
 ## Phase 19 · Local Whisper dictation
 
 Spoken questions are now transcribed on this PC by a local Whisper model instead of Windows dictation, which misheard real voices. Install it once with `scripts\setup.ps1 -Backend -Voice`, which fetches a pinned 190 MB model and checks its SHA-256. Audio stays in memory, and the panel shows **Mic off · transcribing…** while it works. The wake phrase, commands, review and stop work as before. Without the model, Windows dictation is used. Phase 19 is **100% complete** with generated speech and the real microphone device. Confirmation with the operator's own voice remains. See the [Phase 19 guide](docs/phases/phase-19.md).

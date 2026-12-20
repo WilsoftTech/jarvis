@@ -1,6 +1,6 @@
 # JARVIS engineering roadmap
 
-**19 phases · 19 implementations complete**
+**20 phases · 20 implementations complete**
 
 Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately.
 
@@ -25,6 +25,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [17 · Approved application control](phases/phase-17.md) | 100% complete | Registered Notepad and Calculator driven step by step in real windows, each step approved and rechecked: typing verified per character, a calculation read back, a Qwen plan with one step declined, injected document text approving nothing, and the shared stop, worker cancellation and a real Ctrl+Alt+F8 press ending typing within 84 ms. Office limited to navigation in code. Panel stop button not clicked by hand. Release build not rebuilt. Phase 14 budgets checked on battery only. |
 | [18 · Interface redesign](phases/phase-18.md) | 100% complete | Real-time Three.js core driven by host state, startup sequence, command centre, settings and design system, presentation only. 80 view checks in headless Edge with a stub host at both window sizes, including reduced motion, no WebGL and an unreachable host. Native panel test passed. In the real WebView2 on mains, Performance idles at 5.3–5.5 % of one core against 5.1–7.8 % for the Phase 17 panel, and warm Qwen answers stay within 2 % of the still core. Phase 14 budgets met on mains. Release build not rebuilt. |
 | [19 · Local Whisper dictation](phases/phase-19.md) | 100% complete | Dictated questions transcribed offline by a pinned whisper.cpp model from an in-memory microphone read. Generated speech transcribed exactly, the real microphone opened and closed, and the panel shows the microphone off while transcribing. The operator's own voice in the panel remains to be confirmed. |
+| [20 · Release integration](phases/phase-20.md) | 100% complete | Test-signed 1.1.0 passed 60/60 offline Windows Sandbox checks including the desktop, synthetic Whisper speech, app denial, upgrade, rollback and uninstall. A separate standard-user desktop verified signed dialog launch and close using the same program manifest. Physical speech and independent approval remain open. |
 
 ## Proposals
 

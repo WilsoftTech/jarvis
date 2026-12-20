@@ -351,3 +351,28 @@ def test_release_includes_voice_and_control_without_model_payload(tmp_path):
     ):
         assert (backend / name).is_file()
     assert not list(tmp_path.rglob("*.bin"))
+
+
+def test_voice_signing_rejects_shared_files_before_touching_them(tmp_path, monkeypatch):
+    packages = tmp_path / "runtime/Lib/site-packages"
+    (packages / "numpy.libs").mkdir(parents=True)
+    names = [
+        "ggml-base.dll",
+        "ggml-cpu.dll",
+        "ggml-main.dll",
+        "whisper-main.dll",
+        "numpy.libs/libscipy_openblas.dll",
+    ]
+    for name in names:
+        (packages / name).write_bytes(b"fixture")
+    calls = []
+    monkeypatch.setattr(build_release, "signtool", lambda: "test-signer")
+    monkeypatch.setattr(build_release, "run", calls.append)
+    cache = tmp_path / "cache"
+    cache.hardlink_to(packages / names[0])
+    with pytest.raises(build_release.BuildError, match="private"):
+        build_release.sign_voice_libraries(tmp_path, "test")
+    assert calls == []
+    cache.unlink()
+    build_release.sign_voice_libraries(tmp_path, "test")
+    assert set(calls[0][-5:]) == {str(packages / name) for name in names}

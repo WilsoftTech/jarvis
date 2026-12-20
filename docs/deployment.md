@@ -1,6 +1,6 @@
 # Deploying JARVIS on Windows
 
-This guide is for the person installing, upgrading, rolling back or removing JARVIS on a Windows PC. Building a release is covered in the [Phase 15 guide](phases/phase-15.md).
+This guide is for the person installing, upgrading, rolling back or removing JARVIS on a Windows PC. See the [Phase 20 release checks](phases/phase-20.md) and [original build prerequisites](phases/phase-15.md).
 
 ## What gets installed
 
@@ -9,7 +9,8 @@ This guide is for the person installing, upgrading, rolling back or removing JAR
 | Desktop assistant, uninstaller | `%LOCALAPPDATA%\JARVIS` | Yes | Yes |
 | Backend code (`app\`) and Python 3.14 runtime (`runtime\`) | `%LOCALAPPDATA%\JARVIS` | Yes | Yes |
 | Start menu shortcut and uninstall entry | Your user profile and `HKCU` | Yes | Yes |
-| Data: memory, jobs, connectors, `.env`, emergency stop, backups | `%LOCALAPPDATA%\com.wilsoftlabs.jarvis` | No | Only if you choose |
+| Optional Whisper model | `%LOCALAPPDATA%\com.wilsoftlabs.jarvis\models\whisper` | No | Only if you choose |
+| Memory, jobs, app registrations, connectors, `.env`, emergency stop, backups | `%LOCALAPPDATA%\com.wilsoftlabs.jarvis` | No | Only if you choose |
 
 The installer is per user. It needs no administrator rights and writes nothing under Program Files or `HKLM`. It never downloads anything.
 
@@ -107,8 +108,9 @@ The desktop assistant, the emergency stop and the memory, tools, automation and 
 ## Roll back
 
 1. Exit JARVIS from the tray.
-2. Run the earlier release's installer. Downgrades are allowed. On first start the earlier release backs up the current data the same way.
-3. If the panel shows **Data unavailable**, the newer release changed the data format. Restore the backup made before the upgrade:
+2. Uninstall 1.1.0 with **delete application data unchecked**. A silent uninstall uses /S alone. This removes the newer workers and native libraries that the 1.0.0 installer cannot identify. Installing 1.0.0 directly over 1.1.0 leaves unexpected files and fails integrity verification.
+3. Install the previous verified release and run its integrity check. On first start the earlier release backs up the current data the same way.
+4. If the panel shows **Data unavailable**, the newer release changed the data format. Restore the backup made before the upgrade:
 
 ```powershell
 & "$jarvis\runtime\python.exe" -E -s -B -m apps.backend.release backups

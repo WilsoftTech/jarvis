@@ -5,7 +5,7 @@ param(
     [Parameter(Mandatory)] [string]$Release,
     [Parameter(Mandatory)] [string]$Results,
     [string]$From = '1.0.0',
-    [string]$To = '1.0.1',
+    [string]$To = '1.1.0',
     [switch]$KeepOpen
 )
 $ErrorActionPreference = 'Stop'
@@ -23,9 +23,11 @@ function Add-Check([string]$Name, [bool]$Pass, [string]$Detail = '') {
     Write-Host "$mark  $Name  $Detail"
 }
 
-function Invoke-Jarvis([string[]]$Arguments, [string]$InputText = $null) {
+function Invoke-Jarvis([string[]]$Arguments, [string]$InputText = $null, [switch]$Fixture) {
     $info = [System.Diagnostics.ProcessStartInfo]::new($python)
-    $info.Arguments = (@('-E', '-s', '-B', '-m') + $Arguments | ForEach-Object {
+    $prefix = @('-E', '-s', '-B')
+    if (-not $Fixture) { $prefix += '-m' }
+    $info.Arguments = ($prefix + $Arguments | ForEach-Object {
         if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
     $info.WorkingDirectory = Join-Path $install 'app'
     $info.UseShellExecute = $false
@@ -33,12 +35,15 @@ function Invoke-Jarvis([string[]]$Arguments, [string]$InputText = $null) {
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
     $process = [System.Diagnostics.Process]::Start($info)
-    if ($null -ne $InputText) { $process.StandardInput.WriteLine($InputText) }
+    if ($InputText) {
+        $bytes = [Text.Encoding]::UTF8.GetBytes($InputText + "`n")
+        $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+    }
     $process.StandardInput.Close()
-    $out = $process.StandardOutput.ReadToEnd()
-    $err = $process.StandardError.ReadToEnd()
+    $stdout = $process.StandardOutput.ReadToEndAsync()
+    $stderr = $process.StandardError.ReadToEndAsync()
     if (-not $process.WaitForExit(120000)) { $process.Kill(); throw 'JARVIS command timed out' }
-    [pscustomobject]@{ code = $process.ExitCode; out = $out.Trim(); err = $err.Trim() }
+    [pscustomobject]@{ code = $process.ExitCode; out = $stdout.Result.Trim(); err = $stderr.Result.Trim() }
 }
 
 # Signed by the release certificate with an intact hash. Without the machine-wide trust import,
@@ -59,6 +64,9 @@ function Install-Release([string]$Version) {
 }
 
 function Test-Integrity([string]$Version) {
+    $installedHash = (Get-FileHash (Join-Path $install 'app\release.json')).Hash
+    $expectedHash = (Get-FileHash (Join-Path $Release "$Version\release.json")).Hash
+    Add-Check "installed manifest matches $Version build" ($installedHash -eq $expectedHash)
     $r = Invoke-Jarvis @('apps.backend.release', 'verify')
     Add-Check "program files of $Version match the manifest" ($r.code -eq 0 -and $r.out -like "JARVIS $Version*") ($r.out + $r.err)
     $exe = Test-Signature (Join-Path $install 'jarvis-desktop.exe')
@@ -88,6 +96,9 @@ function Start-Desktop([string]$Expect, [string]$Label) {
         $text = Get-PanelText $p.Id
     }
     Add-Check $Label ((-not $p.HasExited) -and $text -like "*$Expect*") "panel shows '$Expect': $($text -like "*$Expect*")"
+    if ($Label -like "desktop $To opens*") {
+        Add-Check 'Talk and Do available in the desktop' ($text -like '*Talk*' -and $text -match '\bDo\b')
+    }
     if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; $p.WaitForExit(10000) | Out-Null }
 }
 
@@ -152,7 +163,28 @@ try {
         $sum = (Get-Content (Join-Path $Release "$v\SHA256SUMS.txt")).Split(' ')[0]
         $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
         Add-Check "installer $v signed by the release certificate and checksum matches" ($sig[0] -and $sum -eq $hash) $sig[1]
+        if (-not $sig[0] -or $sum -ne $hash) { throw 'Refusing an unverified installer' }
     }
+
+    # The Sandbox account may be elevated. Positive dispatch runs on the isolated
+    # standard-user desktop against the same manifest in release_sandbox.ps1.
+    # Exercise the candidate first, with no program, data, registry or model from a prior run.
+    Install-Release $To
+    Test-Integrity $To
+    Start-Desktop 'How can I help?' "desktop $To opens on a clean install"
+    $r = Invoke-Jarvis @('apps.backend.voice.whisper', 'status')
+    Add-Check 'no model bundled, Windows speech selected' ($r.code -eq 1 -and $r.err -like '*Windows speech selected*')
+    $r = Invoke-Jarvis @('apps.backend.voice.whisper', 'import', 'C:\VoiceModel\ggml-small.en-q5_1.bin')
+    Add-Check 'verified offline model import' ($r.code -eq 0)
+    foreach ($probe in 'registry', 'voice', 'decline') {
+        $r = Invoke-Jarvis @('C:\Release\release_probe.py', $probe) -Fixture
+        $detail = "exit $($r.code)"
+        if ($r.code -ne 0) { $detail += ' ' + (($r.err -split '\r?\n' | Select-Object -Last 2) -join ' ') }
+        Add-Check "installed $probe fixture" ($r.code -eq 0) $detail
+    }
+    Test-Integrity $To
+    $u = Invoke-Uninstall '/S /DELETEAPPDATA'
+    Add-Check 'clean candidate removed including model' ($u.filesGone -and $u.keyGone -and (Wait-Gone $home_ 30))
 
     # Clean install
     Install-Release $From
@@ -185,7 +217,11 @@ try {
     Add-Check 'upgrade backed up data from the previous release' ($state.version -eq $To -and ($backups -like "*-$From-f1").Count -eq 1) ($backups -join ', ')
     Test-Remembered 'after upgrade'
 
-    # Rollback
+    # 1.0.0 cannot know about the native voice libraries and workers introduced in 1.1.0.
+    # Use the newer uninstaller's keep-data mode before reinstalling the previous program.
+    $u = Invoke-Uninstall '/S'
+    $left = @(Get-ChildItem $install -Recurse -File -ErrorAction SilentlyContinue).Count
+    Add-Check 'rollback removes new program files and keeps memory' ($u.filesGone -and $u.keyGone -and $left -eq 0 -and (Test-Path (Join-Path $data 'memory.sqlite3'))) "$left files left"
     Install-Release $From
     Test-Integrity $From
     Start-Desktop 'How can I help?' "desktop $From opens ready after rollback"

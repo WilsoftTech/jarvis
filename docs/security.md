@@ -104,6 +104,16 @@ The installer is per user and needs no elevation. It downloads nothing, and the 
 
 Data lives in `%LOCALAPPDATA%\com.wilsoftlabs.jarvis`. Backups there hold the same plain-text memory, job and connector data as the live stores, and are never deleted automatically. Deleting data on uninstall removes them. A restore needs the shared stop latched and an interactive confirmation, and saves the replaced data first. Local programs running as the user can read, change or delete all of it.
 
+## Phase 20 installed workers
+
+The 1.1.0 installer has the Phase 16 and 17 workers and the optional speech runtime.
+The model is separate from program files. Only the explicit fetch command contacts
+the model host. Import and fetch both check the pinned size and SHA-256 before
+replacing a model. Each new worker verifies the model locally. A missing or invalid
+model selects Windows speech. Registration and approval are unchanged. The installer
+imports no application grants from a checkout. Test signing confers no authorization
+to publish 1.1.0.
+
 ## Mandatory invariants across all phases
 
 The [roadmap](ROADMAP.md) places consent checks before screen capture in Phase 02 and authorization and emergency cancellation before computer control in Phase 03. Apply them to every later action channel. Phase 14 evaluates enforcement and reliability before the Phase 15 release.
