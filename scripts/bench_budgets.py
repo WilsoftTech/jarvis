@@ -87,15 +87,18 @@ def realtime(seconds: float, runs: int) -> dict:
         for r in reports
     )
 
-    def worst(read) -> float:
-        return max(read(r) for r in reports)
+    def worst(read) -> float | None:
+        # No deliveries means no percentile. Keep independent measurements,
+        # but require every run to supply each metric for that budget to pass.
+        values = [read(r) for r in reports]
+        return None if None in values else max(values)
 
     return {
-        "observation_to_action_p95_ms": worst(lambda r: r["streams"]["action"]["p95_ms"]),
-        "audio_p95_ms": worst(lambda r: r["streams"]["audio"]["p95_ms"]),
-        "reasoning_p95_ms": worst(lambda r: r["streams"]["reasoning"]["p95_ms"]),
+        "observation_to_action_p95_ms": worst(lambda r: r["streams"]["action"].get("p95_ms")),
+        "audio_p95_ms": worst(lambda r: r["streams"]["audio"].get("p95_ms")),
+        "reasoning_p95_ms": worst(lambda r: r["streams"]["reasoning"].get("p95_ms")),
         "peak_working_set_mib": worst(lambda r: r["resources"]["peak_working_set_mib"]),
-        "ollama_model_mib": worst(lambda r: r["model_mib"] or 0),
+        "ollama_model_mib": worst(lambda r: r["model_mib"] or None),
         "engine_interrupt_ms": worst(lambda r: r["interrupt_to_quiet_ms"]),
         "engine_interrupt_checks_held": held,
     }

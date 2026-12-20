@@ -1,6 +1,6 @@
 # JARVIS engineering roadmap
 
-**21 phases · 21 implementations complete**
+**22 phases · 22 implementations complete**
 
 Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately.
 
@@ -27,6 +27,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [19 · Local Whisper dictation](phases/phase-19.md) | 100% complete | Dictated questions transcribed offline by a pinned whisper.cpp model from an in-memory microphone read. Generated speech transcribed exactly, the real microphone opened and closed, and the panel shows the microphone off while transcribing. The operator's own voice in the panel remains to be confirmed. |
 | [20 · Release integration](phases/phase-20.md) | 100% complete | Test-signed 1.1.0 passed 60/60 offline Windows Sandbox checks including the desktop, synthetic Whisper speech, app denial, upgrade, rollback and uninstall. A separate standard-user desktop verified signed dialog launch and close using the same program manifest. Physical speech and independent approval remain open. |
 | [21 · Windows continuous integration](phases/phase-21.md) | 100% complete | Local Python, desktop, Rust and headless Edge checks passed. The unsigned NSIS installer passed an offline Windows Sandbox smoke test. Workflow lint passed. The first GitHub-hosted run and required-check settings remain unverified. |
+| [22 · Voice and runtime reliability](phases/phase-22.md) | 100% complete | Operator confirmed real dictation in the updated panel. Cancellation and simulated device recovery passed. Runtime acceptance, physical device replacement and battery coverage are tracked separately in the phase guide. |
 
 ## Proposals
 

@@ -19,6 +19,10 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 22 - Voice recovery
+
+Press **Talk** for one turn. If the microphone disconnects or a turn stalls, wait for the microphone indicator to switch off, check the Windows default input and press **Talk** again. JARVIS never retries capture automatically. A successful question stays editable until you send it. See [Phase 22](docs/phases/phase-22.md) for verification and performance results.
+
 ## Phase 21 - Windows continuous integration
 
 The [Windows workflow](.github/workflows/windows.yml) checks pull requests, pushes and merge queues. With the development dependencies and Rust toolchain ready, run `powershell.exe -NoProfile -File scripts/ci.ps1` to check Python, the desktop, Rust and headless Edge locally. Installer testing runs separately on disposable Windows machines. See [Phase 21](docs/phases/phase-21.md) for setup, scope and evidence.

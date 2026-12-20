@@ -144,6 +144,8 @@ async def serve(
     speech: Speech = operate,
     flag: Path | None = None,
     dictate: Dictate | None = None,
+    *,
+    select_engine: bool = False,
 ) -> None:
     """Run one request. Raises on invalid input, a device failure, stop or cancellation."""
     emergency.require_clear(flag)
@@ -154,7 +156,14 @@ async def serve(
         sink.flush()
 
     loop = asyncio.get_running_loop()
-    work = asyncio.ensure_future(emergency.guarded(turn(kind, text, emit, speech, dictate), flag))
+
+    async def execute() -> None:
+        engine = dictate
+        if select_engine and kind == "listen" and await asyncio.to_thread(whisper.installed):
+            engine = whisper.dictate
+        await turn(kind, text, emit, speech, engine)
+
+    work = asyncio.ensure_future(emergency.guarded(execute(), flag))
 
     def watch() -> None:
         source.read(1)
@@ -172,8 +181,7 @@ def main() -> None:
     if sys.platform != "win32":
         raise SystemExit(1)
     try:
-        dictate = whisper.dictate if whisper.installed() else None
-        asyncio.run(serve(sys.stdin.buffer.raw, sys.stdout.buffer, dictate=dictate))
+        asyncio.run(serve(sys.stdin.buffer.raw, sys.stdout.buffer, select_engine=True))
     except (
         asyncio.CancelledError,
         emergency.EmergencyActive,

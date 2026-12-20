@@ -57,6 +57,10 @@ The [Windows assistant](docs/phases/phase-08.md) embeds a React and TypeScript i
 
 The [assistant](docs/phases/phase-16.md) opens the microphone for one operator-started turn. The Rust host starts a private voice worker that reuses the Phase 07 speech adapter. Fixed commands are answered locally. Dictated questions only fill the question box and keep the Phase 08 review. Speech never approves. Mute, dismissal and the emergency stop close the device. [ADR 018](docs/decisions/ADR-018.md) records the boundary.
 
+## Phase 22 voice recovery
+
+Each voice request owns a Windows job. The desktop reads events on a separate thread so it can enforce stage deadlines even if the worker stops writing. Only a successful exit can publish the pending result. The next Talk request starts a new worker and resolves the default input again. See [ADR 024](docs/decisions/ADR-024.md).
+
 ## Phase 21 continuous integration
 
 The Windows verification job installs locked dependencies on an ephemeral runner and calls the same PowerShell checks used locally. The test-only NSIS builder shares payload preparation and manifest generation with the release builder. It uses separate output and never requests a certificate. The [signed release lifecycle](docs/phases/phase-20.md) remains an operator-run check. See [ADR 023](docs/decisions/ADR-023.md).

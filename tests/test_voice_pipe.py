@@ -193,3 +193,50 @@ def test_the_shared_stop_refuses_and_interrupts_a_turn(tmp_path):
             assert loop.time() - start < 0.25
 
     asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("request_line", [b"fixture hello\n", b"render hello\n", b"speak hello\n"])
+def test_non_capture_requests_never_probe_whisper(monkeypatch, request_line, tmp_path):
+    from apps.backend.voice import whisper
+
+    monkeypatch.setattr(whisper, "installed", lambda: pytest.fail("unneeded model access"))
+    read, write = os.pipe()
+    with os.fdopen(read, "rb", buffering=0) as source, os.fdopen(write, "wb", 0) as writer:
+        writer.write(request_line)
+        asyncio.run(
+            serve(source, io.BytesIO(), FakeSpeech(), tmp_path / "stop", select_engine=True)
+        )
+
+
+def test_cancel_during_model_check_never_starts_capture(monkeypatch, tmp_path):
+    from threading import Event
+
+    from apps.backend.voice import whisper
+
+    async def exercise():
+        loop = asyncio.get_running_loop()
+        started, release = asyncio.Event(), Event()
+
+        def checking():
+            loop.call_soon_threadsafe(started.set)
+            release.wait(3)
+            return False
+
+        monkeypatch.setattr(whisper, "installed", checking)
+        speech, sink = FakeSpeech(), io.BytesIO()
+        read, write = os.pipe()
+        with os.fdopen(read, "rb", buffering=0) as source, os.fdopen(write, "wb", 0) as writer:
+            writer.write(b"listen\n")
+            task = asyncio.create_task(
+                serve(source, sink, speech, tmp_path / "stop", select_engine=True)
+            )
+            try:
+                await asyncio.wait_for(started.wait(), 2)
+                writer.close()
+                with pytest.raises(asyncio.CancelledError):
+                    await asyncio.wait_for(task, 2)
+            finally:
+                release.set()
+            assert not speech.calls and not sink.getvalue()
+
+    asyncio.run(exercise())

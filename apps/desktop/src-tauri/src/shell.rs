@@ -174,22 +174,28 @@ fn hear(app: &AppHandle, request: &str) -> bool {
         .unwrap()
         .begin(move |id| {
             let mut child = worker("apps.backend.voice.pipe", "apps/backend/voice/pipe.py")?;
+            let job = crate::voice_job::attach(&mut child)?;
             let mut input = child.stdin.take()?;
             let output = child.stdout.take()?;
             if writeln!(input, "{request}").is_err() {
-                drop(input);
-                let _ = child.kill();
+                drop(job);
                 let _ = child.wait();
                 return None;
             }
             thread::spawn(move || {
-                // At most 64 KiB per turn. Each line is checked against the protocol.
-                for line in BufReader::new(output.take(65536)).lines() {
-                    let Ok(line) = line else { break };
-                    handle.state::<Hearing>().lock().unwrap().update(id, &line);
-                }
-                let success = child.wait().is_ok_and(|status| status.success());
-                handle.state::<Hearing>().lock().unwrap().ended(id, success);
+                let hearing = handle.state::<Hearing>();
+                // Never block the watchdog on a worker stuck in a native call or a pipe read.
+                let success = thread::scope(|scope| {
+                    let reader = scope.spawn(|| {
+                        crate::voice_job::read_events(output, |line| {
+                            hearing.lock().unwrap().update(id, line);
+                        })
+                    });
+                    let ok =
+                        crate::voice_job::supervise(child, job, || hearing.lock().unwrap().stage());
+                    reader.join().unwrap_or(false) && ok
+                });
+                hearing.lock().unwrap().ended(id, success);
             });
             Some(input)
         })

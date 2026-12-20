@@ -63,12 +63,22 @@ pub fn parse(line: &str) -> Option<(&'static str, &str)> {
 }
 
 impl Voice {
-    fn stage(&self) -> Stage {
+    pub(crate) fn stage(&self) -> Stage {
         self.stage.unwrap_or(Stage::Off)
     }
 
     /// (stage, serial of the latest result, result kind, result text, speak replies).
     pub fn snapshot(&self) -> (&'static str, u32, &'static str, String, bool) {
+        // A partial transcript is private until the worker has exited successfully.
+        if self.stage() != Stage::Off {
+            return (
+                self.stage().name(),
+                self.serial,
+                "",
+                String::new(),
+                self.speak_replies,
+            );
+        }
         (
             self.stage().name(),
             self.serial,
@@ -116,30 +126,32 @@ impl Voice {
                     _ => Stage::Opening,
                 })
             }
-            Some((kind, text)) => {
+            Some((kind, text)) if self.kind.is_empty() => {
                 self.kind = kind;
                 self.text = text.to_owned();
             }
-            None => self.close(),
+            _ => self.close(),
         }
     }
 
-    /// The worker exited. A failure with no result explains itself.
+    /// Only a successful, uncancelled worker may publish a transcript.
     pub fn ended(&mut self, serial: u32, success: bool) {
-        if serial != self.serial {
+        if serial != self.serial || self.stage() == Stage::Off {
             return;
         }
         let muted = self.stage() == Stage::Closing;
         self.pipe = None;
         self.stage = Some(Stage::Off);
-        if !success && !muted && self.kind.is_empty() {
+        if !success && !muted {
             self.kind = "notice";
-            self.text = "Voice turn ended. Check English speech, devices or try again.".into();
+            self.text = "Voice turn ended. Check the audio device and try again.".into();
         }
     }
 
     // Dropping the only write end signals EOF to the worker's cancellation watcher.
     fn close(&mut self) {
+        self.kind = "";
+        self.text.clear();
         if self.pipe.take().is_some() {
             self.stage = Some(Stage::Closing);
         }
@@ -239,6 +251,30 @@ mod tests {
         v.ended(id, false);
         assert_eq!(v.snapshot().0, "off");
         assert_eq!(v.snapshot().2, "");
+    }
+
+    #[test]
+    fn only_a_clean_exit_releases_a_question() {
+        let mut v = Voice::default();
+        for cancel in [true, false] {
+            let id = v.begin(|_| Some(pipe())).unwrap();
+            v.update(id, "question private");
+            assert_eq!(v.snapshot().3, "");
+            if cancel {
+                v.mute();
+            }
+            v.ended(id, cancel);
+            assert_ne!(v.snapshot().2, "question");
+            assert!(!v.snapshot().3.contains("private"));
+            assert!(v.idle());
+        }
+        let id = v.begin(|_| Some(pipe())).unwrap();
+        v.update(id, "question recovered");
+        v.ended(id - 1, false);
+        v.ended(id, true);
+        assert_eq!(v.snapshot().3, "recovered");
+        v.stop();
+        assert_eq!(v.snapshot().3, "");
     }
 
     #[test]

@@ -198,22 +198,28 @@ _DONE, _PREPARED = 0x1, 0x2
 @contextmanager
 def microphone(stop: threading.Event) -> Iterator[Iterator[tuple[float, bytes]]]:
     """The default capture device as 100 ms buffers, 16 kHz mono, held only in memory."""
+    if stop.is_set():
+        raise asyncio.CancelledError
     winmm = ctypes.WinDLL("winmm")
     handle = wintypes.HANDLE()
     fmt = _Format(1, 1, RATE, RATE * 2, 2, 16, 0)
+    size = ctypes.sizeof(_Header)
+    buffers = [ctypes.create_string_buffer(CHUNK * 2) for _ in range(4)]
+    headers = [_Header(ctypes.cast(b, ctypes.c_void_p), CHUNK * 2) for b in buffers]
+    prepared: list[_Header] = []
     if winmm.waveInOpen(
         ctypes.byref(handle), wintypes.UINT(0xFFFFFFFF), ctypes.byref(fmt), 0, 0, 0
     ):
         raise SpeechError("No microphone")
-    size = ctypes.sizeof(_Header)
-    buffers = [ctypes.create_string_buffer(CHUNK * 2) for _ in range(4)]
-    headers = [_Header(ctypes.cast(b, ctypes.c_void_p), CHUNK * 2) for b in buffers]
     try:
         for h in headers:
-            if winmm.waveInPrepareHeader(handle, ctypes.byref(h), size) or winmm.waveInAddBuffer(
-                handle, ctypes.byref(h), size
-            ):
+            if winmm.waveInPrepareHeader(handle, ctypes.byref(h), size):
+                raise SpeechError("Microphone setup failed")
+            prepared.append(h)
+            if winmm.waveInAddBuffer(handle, ctypes.byref(h), size):
                 raise SpeechError("Microphone buffer refused")
+        if stop.is_set():
+            raise asyncio.CancelledError
         if winmm.waveInStart(handle):
             raise SpeechError("Microphone did not start")
 
@@ -228,7 +234,14 @@ def microphone(stop: threading.Event) -> Iterator[Iterator[tuple[float, bytes]]]
                     if time.monotonic() > due:
                         raise SpeechError("Microphone stopped delivering audio")
                     time.sleep(0.01)
-                data = ctypes.string_at(h.lpData, h.dwBytesRecorded)
+                if stop.is_set():
+                    return
+                # A disconnected device can complete buffers without delivering valid PCM.
+                # Never read outside the allocation or pass partial frames to the decoder.
+                if h.dwBytesRecorded != CHUNK * 2:
+                    raise SpeechError("Incomplete microphone buffer")
+                data = buffers[index].raw
+                h.dwBytesRecorded = 0
                 h.dwFlags = _PREPARED
                 if winmm.waveInAddBuffer(handle, ctypes.byref(h), size):
                     raise SpeechError("Microphone buffer refused")
@@ -237,10 +250,12 @@ def microphone(stop: threading.Event) -> Iterator[Iterator[tuple[float, bytes]]]
 
         yield chunks()
     finally:
-        winmm.waveInReset(handle)
-        for h in headers:
-            winmm.waveInUnprepareHeader(handle, ctypes.byref(h), size)
-        winmm.waveInClose(handle)
+        failed = bool(winmm.waveInReset(handle))
+        for h in prepared:
+            if winmm.waveInUnprepareHeader(handle, ctypes.byref(h), size):
+                failed = True
+        if (winmm.waveInClose(handle) or failed) and not stop.is_set():
+            raise SpeechError("Microphone shutdown failed")
 
 
 def context(samples: int) -> int:
@@ -365,6 +380,12 @@ async def dictate(
         return await asyncio.to_thread(run)
     finally:
         stop.set()
+        # A silent or interrupted read can finish before the parallel model load.
+        # Consume its error privately instead of logging a future with a local path.
+        if model.done() and not model.cancelled():
+            model.exception()
+        else:
+            model.cancel()
 
 
 def main() -> None:

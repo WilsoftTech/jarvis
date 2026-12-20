@@ -312,3 +312,118 @@ def test_import_and_status_are_offline_and_reject_same_size_damage(tmp_path, mon
     target.write_bytes(b"wrong")
     with pytest.raises(SystemExit, match="Windows speech selected"):
         whisper.main()
+
+
+class Device:
+    """Fault-injection fixture. Only synthetic PCM buffers, never an OS device."""
+
+    def __init__(self, fail="", length=whisper.CHUNK * 2):
+        self.fail = fail
+        self.length = length
+        self.calls = []
+
+    def __getattr__(self, name):
+        def call(*args):
+            self.calls.append(name)
+            if self.fail == name:
+                return 1
+            if name == "waveInAddBuffer":
+                header = args[1]._obj
+                header.dwFlags |= whisper._DONE
+                header.dwBytesRecorded = self.length
+            return 0
+
+        return call
+
+
+@pytest.mark.parametrize(
+    "failure,prepared",
+    [
+        ("waveInOpen", 0),
+        ("waveInPrepareHeader", 0),
+        ("waveInAddBuffer", 1),
+        ("waveInStart", 4),
+        ("waveInReset", 4),
+        ("waveInUnprepareHeader", 4),
+        ("waveInClose", 4),
+    ],
+)
+def test_device_failure_does_not_rearm_and_next_turn_can_open(monkeypatch, failure, prepared):
+    failed, replacement = Device(failure), Device()
+    devices = iter([failed, replacement])
+    monkeypatch.setattr(whisper.ctypes, "WinDLL", lambda _: next(devices))
+    with pytest.raises(SpeechError), whisper.microphone(threading.Event()) as buffers:
+        next(buffers)
+    assert failed.calls.count("waveInOpen") == 1
+    assert failed.calls.count("waveInUnprepareHeader") == prepared
+    assert failed.calls.count("waveInClose") == int(failure != "waveInOpen")
+    assert not replacement.calls
+    with whisper.microphone(threading.Event()) as buffers:
+        assert next(buffers) == (0.0, bytes(whisper.CHUNK * 2))
+    assert replacement.calls[-1] == "waveInClose"
+
+
+@pytest.mark.parametrize("length", [0, 1, whisper.CHUNK, whisper.CHUNK * 2 + 2, 2**32 - 1])
+def test_bad_capture_length_discards_audio_and_releases_device(monkeypatch, length):
+    device = Device(length=length)
+    monkeypatch.setattr(whisper.ctypes, "WinDLL", lambda _: device)
+    with pytest.raises(SpeechError), whisper.microphone(threading.Event()) as buffers:
+        next(buffers)
+    assert device.calls[-1] == "waveInClose"
+    assert device.calls.count("waveInAddBuffer") == 4
+
+
+def test_cancelled_capture_never_opens_or_requeues(monkeypatch):
+    device = Device()
+    monkeypatch.setattr(whisper.ctypes, "WinDLL", lambda _: device)
+    stop = threading.Event()
+    stop.set()
+    with pytest.raises(asyncio.CancelledError), whisper.microphone(stop):
+        pytest.fail("opened after cancellation")
+    assert not device.calls
+    stop.clear()
+    with whisper.microphone(stop) as buffers:
+        stop.set()
+        assert list(buffers) == []
+    assert device.calls.count("waveInAddBuffer") == 4
+    assert device.calls[-1] == "waveInClose"
+
+
+def test_cancel_during_transcription_aborts_after_microphone_closed(monkeypatch):
+    from contextlib import contextmanager
+
+    closed = threading.Event()
+    aborted = threading.Event()
+
+    @contextmanager
+    def capture(stop):
+        try:
+            yield chunks(QUIET, *[LOUD] * 5, *[QUIET] * 15)
+        finally:
+            closed.set()
+
+    async def exercise():
+        loop = asyncio.get_running_loop()
+        started = asyncio.Event()
+
+        def transcribe(samples, *, abort_callback, **options):
+            assert closed.is_set()
+            loop.call_soon_threadsafe(started.set)
+            for _ in range(200):
+                if abort_callback():
+                    aborted.set()
+                    return []
+                aborted.wait(0.01)
+            raise AssertionError("decode was not cancelled")
+
+        monkeypatch.setattr(whisper, "microphone", capture)
+        monkeypatch.setattr(whisper, "_load", lambda: SimpleNamespace(transcribe=transcribe))
+        task = asyncio.create_task(whisper.dictate(lambda: None, lambda: None))
+        await asyncio.wait_for(started.wait(), 2)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert await asyncio.to_thread(aborted.wait, 1)
+
+    pytest.importorskip("numpy")
+    asyncio.run(exercise())
