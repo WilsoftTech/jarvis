@@ -10,6 +10,7 @@ import ctypes
 import hashlib
 import math
 import os
+import re
 import sys
 import threading
 import time
@@ -18,6 +19,7 @@ import urllib.request
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from ctypes import wintypes
+from difflib import SequenceMatcher
 from pathlib import Path
 
 from ..core.config import CODE_ROOT
@@ -36,12 +38,26 @@ WAIT_SECONDS = 8  # matches the Windows dictation read
 MAX_SECONDS = 15
 SILENCE_CHUNKS = 10  # one second of quiet ends the read
 PREROLL_CHUNKS = 3
+STALL_SECONDS = 1.0  # a 100 ms buffer this late means the device stopped (sleep, unplugged)
+MIN_SPEECH_CHUNKS = 3  # a click, cough or chime shorter than 0.3 s is not an utterance
 MIN_LEVEL = 400  # RMS of 16-bit samples; quieter sound never counts as speech
 # Geometric mean of token probabilities. A heuristic first cutoff, like ADR-009's.
 CONFIDENCE = 0.4
 # whisper.cpp encodes a 30 s window (1500 frames) by default. Fitting it to the audio plus
 # this margin cut a 3 s question from about 9 s to 2 s at nearly full confidence.
 CONTEXT_MARGIN = 384
+# The wake read ends sooner after quiet.
+# Long enough for "Hey Jarvis, what time is it?" said in one breath.
+WAKE_SECONDS = 8
+WAKE_SILENCE_CHUNKS = 6
+# No initial prompt: with one, pywhispercpp turned "Hey Jarvis, what time is it" into "."
+# or "-", and an empty prompt did not clear it for the next read on the same model.
+# Instead the name match is loose after a greeting. Unprompted, the operator's "Hey Jarvis"
+# came back as "Hey Jarvis", "Hey, Davis", "Hey, Yaviz" and "Hey Dennis".
+NAME_MATCH = 0.8
+NAME_MATCH_AFTER_GREETING = 0.5
+WAKE_CONFIDENCE = 0.3
+_GREETINGS = {"hey", "hi", "hay", "ok", "okay"}
 
 
 def installed() -> bool:
@@ -107,15 +123,21 @@ def level(samples: memoryview) -> float:
     return math.sqrt(sum(s * s for s in samples) / len(samples))
 
 
-def endpoint(levels: Iterator[tuple[float, bytes]], stop: threading.Event) -> bytes:
-    """Collect one utterance: wait for speech, then stop after a second of quiet.
+def endpoint(
+    levels: Iterator[tuple[float, bytes]],
+    stop: threading.Event,
+    limit: int = MAX_SECONDS * 10,
+    silence: int = SILENCE_CHUNKS,
+) -> bytes:
+    """Collect one utterance: wait for speech, then stop after `silence` quiet buffers.
 
     The threshold adapts to the quietest buffer heard so far, so a steady room noise
-    does not count as speech. Returns empty bytes when nobody spoke in time.
+    does not count as speech, and a short burst followed by quiet is dropped while the
+    read keeps waiting. Returns empty bytes when nobody spoke in time.
     """
     floor = math.inf
     kept: list[bytes] = []
-    spoken = quiet = 0
+    spoken = quiet = loud_total = 0
     for count, (rms, chunk) in enumerate(levels, start=1):
         if stop.is_set():
             raise asyncio.CancelledError
@@ -125,13 +147,20 @@ def endpoint(levels: Iterator[tuple[float, bytes]], stop: threading.Event) -> by
         if not spoken:
             kept = kept[-PREROLL_CHUNKS - 1 :]
             if loud:
-                spoken = 1
+                spoken = loud_total = 1
             elif count >= WAIT_SECONDS * 10:
                 return b""
             continue
         spoken += 1
+        loud_total += loud
         quiet = 0 if loud else quiet + 1
-        if quiet >= SILENCE_CHUNKS or spoken >= MAX_SECONDS * 10:
+        if quiet >= silence and loud_total < MIN_SPEECH_CHUNKS:
+            if count >= WAIT_SECONDS * 10:
+                return b""
+            spoken = quiet = loud_total = 0
+            kept = kept[-PREROLL_CHUNKS - 1 :]
+            continue
+        if quiet >= silence or spoken >= limit:
             break
     return b"".join(kept)
 
@@ -190,9 +219,12 @@ def microphone(stop: threading.Event) -> Iterator[Iterator[tuple[float, bytes]]]
             index = 0
             while not stop.is_set():
                 h = headers[index]
+                due = time.monotonic() + STALL_SECONDS
                 while not h.dwFlags & _DONE:
                     if stop.is_set():
                         return
+                    if time.monotonic() > due:
+                        raise SpeechError("Microphone stopped delivering audio")
                     time.sleep(0.01)
                 data = ctypes.string_at(h.lpData, h.dwBytesRecorded)
                 h.dwFlags = _PREPARED
@@ -212,6 +244,11 @@ def microphone(stop: threading.Event) -> Iterator[Iterator[tuple[float, bytes]]]
 def context(samples: int) -> int:
     """Encoder frames for this much audio: 50 a second, plus the margin, at most 1500."""
     return min(1500, math.ceil(samples / RATE * 50) + CONTEXT_MARGIN)
+
+
+def options(samples: int) -> dict:
+    """Per-read decoding options."""
+    return {"audio_ctx": context(samples)}
 
 
 def transcript(segments: list) -> dict:
@@ -242,7 +279,33 @@ def _without_annotations(text: str) -> str:
     return "".join(out)
 
 
+def split_wake(text: str) -> tuple[bool, str]:
+    """Whether the text opens with the name, and whatever was said after it.
+
+    Greetings and repeats lead in ("Hey Jarvis. Hey Jarvis."), near spellings count
+    ("Jervis"), and the rest ("what time is it") is returned for the question. Right after
+    a greeting, a looser match also counts ("Hey, Yaviz"), since the operator started the turn.
+    """
+    words = list(re.finditer(r"[^\W\d_]+", text))
+    woken, greeted, used = False, False, 0
+    for word in words:
+        name = word.group().casefold()
+        cutoff = NAME_MATCH_AFTER_GREETING if greeted else NAME_MATCH
+        if SequenceMatcher(None, name, "jarvis").ratio() >= cutoff:
+            woken = True
+        elif name in _GREETINGS:
+            greeted = True
+        else:
+            break
+        used = word.end()
+    if not woken:
+        return False, ""
+    return True, text[used:].lstrip(" \t,.;:!?-").rstrip()
+
+
 def _load():
+    """A fresh model for each read. A reused one carried state between reads: the same
+    question scored 0.76 on a fresh model, 0.92 after a wake read and 0.38 after several."""
     from pywhispercpp.model import Model
 
     if not installed():
@@ -258,8 +321,13 @@ def _load():
     )
 
 
-async def dictate(listening: Callable[[], None], transcribing: Callable[[], None]) -> dict:
-    """One utterance from the default microphone, transcribed by the local model."""
+async def dictate(
+    listening: Callable[[], None], transcribing: Callable[[], None], *, wake: bool = False
+) -> dict:
+    """One utterance from the default microphone, transcribed by the local model.
+
+    With `wake`, the read ends sooner after quiet.
+    """
     stop = threading.Event()
     loop = asyncio.get_running_loop()
     model = loop.run_in_executor(None, _load)
@@ -268,9 +336,13 @@ async def dictate(listening: Callable[[], None], transcribing: Callable[[], None
         def read() -> bytes:
             with microphone(stop) as chunks:
                 loop.call_soon_threadsafe(listening)
+                if wake:
+                    return endpoint(chunks, stop, WAKE_SECONDS * 10, WAKE_SILENCE_CHUNKS)
                 return endpoint(chunks, stop)
 
-        audio = await asyncio.to_thread(read)
+        # Wall-clock bound as well: the endpoint counts buffers, not time.
+        async with asyncio.timeout(WAIT_SECONDS + MAX_SECONDS + 5):
+            audio = await asyncio.to_thread(read)
         if not audio:
             return {"text": "", "confidence": 0}
         transcribing()
@@ -284,7 +356,7 @@ async def dictate(listening: Callable[[], None], transcribing: Callable[[], None
                 samples,
                 abort_callback=stop.is_set,
                 extract_probability=True,
-                audio_ctx=context(len(samples)),
+                **options(len(samples)),
             )
             return transcript(segments)
 

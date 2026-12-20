@@ -132,13 +132,16 @@ class Wake:
         return {"text": "Hey Jarvis" if mode == "wake" else "windows text", "confidence": 0.9}
 
 
-def run(kind, text, result):
+HEARD_WAKE = {"text": "Hey, Jarvis.", "confidence": 0.58}
+
+
+def run(kind, text, result, wake=HEARD_WAKE):
     events, speech = [], Wake()
 
-    async def dictate(listening, transcribing):
+    async def dictate(listening, transcribing, **kw):
         listening()
         transcribing()
-        return result
+        return wake if kw.get("wake") else result
 
     asyncio.run(turn(kind, text, lambda *e: events.append(e), speech, dictate))
     return events, speech.calls
@@ -146,17 +149,21 @@ def run(kind, text, result):
 
 def test_live_question_comes_from_whisper_and_shows_the_mic_closed_while_transcribing():
     events, calls = run("listen", "", {"text": "How many days are in a week?", "confidence": 0.7})
-    assert events[-3:] == [
+    assert events == [
+        ("stage", "opening"),
+        ("stage", "wake"),
+        ("stage", "transcribing"),
+        ("stage", "opening"),
         ("stage", "listening"),
         ("stage", "transcribing"),
         ("question", "How many days are in a week?"),
     ]
-    assert calls == ["wake"]
+    assert calls == []
 
 
 def test_whisper_command_is_answered_locally():
     events, calls = run("listen", "", {"text": "What time is it?", "confidence": 0.7})
-    assert events[-2][0] == "reply" and calls == ["wake", "speak"]
+    assert events[-2][0] == "reply" and calls == ["speak"]
 
 
 def test_unsure_whisper_result_is_nothing_clear():
@@ -169,3 +176,111 @@ def test_generated_audio_checks_keep_windows_dictation():
     events, calls = run("fixture", "what is the date", {"text": "unused", "confidence": 1})
     assert calls[:2] == ["wake", "dictate"]
     assert ("stage", "transcribing") not in events
+
+
+@pytest.mark.parametrize(
+    "wake",
+    [
+        {"text": "Jarvis", "confidence": 0.31},
+        {"text": "Hey Jervis!", "confidence": 0.9},
+        {"text": "OK, Jarvis.", "confidence": 0.9},
+        {"text": "Hey Jarvis. Hey Jarvis. Jarvis.", "confidence": 0.58},
+    ],
+)
+def test_whisper_wake_accepts_the_name_and_near_spellings(wake):
+    events, _ = run("listen", "", {"text": "Hello", "confidence": 0.9}, wake)
+    assert ("notice", "Wake phrase not recognized.") not in events
+    assert events[-2][0] == "reply"
+
+
+@pytest.mark.parametrize(
+    "wake",
+    [
+        {"text": "Jarvis", "confidence": 0.29},
+        {"text": "What is the weather?", "confidence": 0.9},
+        {"text": "Hey", "confidence": 0.9},
+        {"text": "", "confidence": 0},
+    ],
+)
+def test_whisper_wake_refuses_anything_else(wake):
+    events, _ = run("listen", "", {"text": "Hello", "confidence": 0.9}, wake)
+    assert events[-1] == ("notice", "Wake phrase not recognized.")
+    assert ("stage", "listening") not in events
+
+
+def test_wake_read_is_shorter():
+    loud = chunks(QUIET, *[LOUD] * 200)
+    audio = whisper.endpoint(loud, threading.Event(), whisper.WAKE_SECONDS * 10, 6)
+    assert len(audio) // 4 == whisper.WAKE_SECONDS * 10 + 1
+
+
+def test_question_said_with_the_name_needs_no_second_read():
+    wake = {"text": "Hey Jarvis, how many days are in a week?", "confidence": 0.7}
+    events, _ = run("listen", "", {"text": "unused", "confidence": 1}, wake)
+    assert events[-1] == ("question", "how many days are in a week?")
+    assert ("stage", "listening") not in events
+
+
+def test_command_said_with_the_name_is_answered():
+    wake = {"text": "Jarvis, what time is it?", "confidence": 0.7}
+    events, calls = run("listen", "", {"text": "unused", "confidence": 1}, wake)
+    assert events[-2][0] == "reply" and calls == ["speak"]
+
+
+def test_unsure_words_after_the_name_are_read_again():
+    wake = {"text": "Hey Jarvis our guests", "confidence": whisper.CONFIDENCE - 0.05}
+    events, _ = run("listen", "", {"text": "How far is the moon?", "confidence": 0.8}, wake)
+    assert ("stage", "listening") in events
+    assert events[-1] == ("question", "How far is the moon?")
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("Hey, Jarvis.", (True, "")),
+        ("Hey Jarvis. Hey Jarvis. Jarvis.", (True, "")),
+        ("Jervis, open the door!", (True, "open the door!")),
+        ("Hey, Davis.", (True, "")),
+        ("Hey, Yaviz, what time is it?", (True, "what time is it?")),
+        ("Hey Dennis", (False, "")),
+        ("Hey guys", (False, "")),
+        ("Davis, open the door", (False, "")),
+        ("Paris is lovely", (False, "")),
+        ("Hey there Jarvis", (False, "")),
+        ("What is the weather?", (False, "")),
+        ("Hey", (False, "")),
+    ],
+)
+def test_split_wake(text, expected):
+    assert whisper.split_wake(text) == expected
+
+
+def test_reads_never_carry_a_prompt():
+    assert whisper.options(16000) == {"audio_ctx": whisper.context(16000)}
+
+
+def test_a_short_blip_before_speaking_is_dropped():
+    levels = [QUIET] * 5 + [LOUD] * 2 + [QUIET] * 20 + [LOUD] * 5 + [QUIET] * 30
+    audio = whisper.endpoint(chunks(*levels), threading.Event())
+    kept = [int(audio[i : i + 4]) for i in range(0, len(audio), 4)]
+    assert kept[0] == 27 - whisper.PREROLL_CHUNKS
+    assert 5 not in kept
+
+
+def test_only_blips_end_the_read_empty():
+    levels = ([QUIET] * 10 + [LOUD]) * 20
+    assert whisper.endpoint(chunks(*levels), threading.Event()) == b""
+
+
+class SilentDevice:
+    """A winmm stand-in whose buffers never complete, like a device that stopped."""
+
+    def __getattr__(self, name):
+        return lambda *args: 0
+
+
+def test_a_stalled_microphone_ends_the_read(monkeypatch):
+    monkeypatch.setattr(whisper.ctypes, "WinDLL", lambda name: SilentDevice())
+    monkeypatch.setattr(whisper, "STALL_SECONDS", 0.05)
+    with whisper.microphone(threading.Event()) as buffers, pytest.raises(SpeechError):
+        next(buffers)

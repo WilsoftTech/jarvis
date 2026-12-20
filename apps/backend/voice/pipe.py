@@ -9,8 +9,9 @@ the speech child and releases the microphone. stdout carries short lines, one ev
     notice <text>           why the turn ended without a result
 
 Requests: `listen` opens the default microphone for one wake phrase and one utterance.
-With the optional local Whisper model installed, the utterance is held in memory and
-transcribed offline after the microphone closes (`transcribing`). Otherwise Windows dictates.
+With the optional local Whisper model installed, the wake phrase and the utterance are each
+held in memory and transcribed offline after the microphone closes (`transcribing`).
+Otherwise Windows speech recognizes both.
 `speak <text>` reads a reply aloud. `fixture <utterance>` and `render <text>` use generated
 audio and memory output instead of devices, for checks only. Nothing here sends text to a
 model, runs an action or writes audio or transcripts anywhere but the parent's pipe.
@@ -40,7 +41,7 @@ COMMANDS = {"hello", "what time is it", "what is the date", "help", "cancel"}
 
 class Dictate(Protocol):
     def __call__(
-        self, listening: Callable[[], None], transcribing: Callable[[], None]
+        self, listening: Callable[[], None], transcribing: Callable[[], None], *, wake: bool = False
     ) -> Awaitable[dict]: ...
 
 
@@ -90,19 +91,32 @@ async def turn(
         return
     fixture = text if kind == "fixture" else None
     emit("stage", "opening")
-    wake = await speech(
-        "wake", lambda: emit("stage", "wake"), fixture=None if fixture is None else "Hey Jarvis"
-    )
-    if recognized(wake, WAKE_CONFIDENCE).casefold() not in WAKE:
+    if fixture is None and dictate is not None:
+        wake = await dictate(
+            lambda: emit("stage", "wake"), lambda: emit("stage", "transcribing"), wake=True
+        )
+        woken, rest = whisper.split_wake(recognized(wake, whisper.WAKE_CONFIDENCE))
+        if not recognized(wake, whisper.CONFIDENCE):
+            rest = ""  # Confident enough to wake, not to stand as the question.
+    else:
+        rest = ""
+        wake = await speech(
+            "wake", lambda: emit("stage", "wake"), fixture=None if fixture is None else "Hey Jarvis"
+        )
+        woken = recognized(wake, WAKE_CONFIDENCE).casefold() in WAKE
+    if not woken:
         emit("notice", "Wake phrase not recognized.")
         return
-    emit("stage", "opening")
-    if fixture is None and dictate is not None:
+    if rest:
+        result, threshold = {"text": rest, "confidence": 1}, 1
+    elif fixture is None and dictate is not None:
+        emit("stage", "opening")
         result = await dictate(
             lambda: emit("stage", "listening"), lambda: emit("stage", "transcribing")
         )
         threshold = whisper.CONFIDENCE
     else:
+        emit("stage", "opening")
         result = await speech("dictate", lambda: emit("stage", "listening"), fixture=fixture)
         threshold = 0.5
     heard = clean(recognized(result, threshold), QUESTION_CHARS)
