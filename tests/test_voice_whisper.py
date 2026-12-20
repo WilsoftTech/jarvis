@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import sys
 import threading
 from types import SimpleNamespace
 
@@ -284,3 +285,30 @@ def test_a_stalled_microphone_ends_the_read(monkeypatch):
     monkeypatch.setattr(whisper, "STALL_SECONDS", 0.05)
     with whisper.microphone(threading.Event()) as buffers, pytest.raises(SpeechError):
         next(buffers)
+
+
+def test_import_and_status_are_offline_and_reject_same_size_damage(tmp_path, monkeypatch, capsys):
+    source = tmp_path / "private source.bin"
+    source.write_bytes(b"valid")
+    target = tmp_path / "models" / "model.bin"
+    monkeypatch.setattr(whisper, "MODEL", target)
+    monkeypatch.setattr(whisper, "SIZE", 5)
+    monkeypatch.setattr(whisper, "SHA256", hashlib.sha256(b"valid").hexdigest())
+    monkeypatch.setitem(sys.modules, "pywhispercpp", SimpleNamespace(model=None))
+    monkeypatch.setitem(sys.modules, "pywhispercpp.model", SimpleNamespace())
+    monkeypatch.setattr(whisper.urllib.request, "urlopen", lambda *a, **k: pytest.fail("network"))
+    monkeypatch.setattr(sys, "argv", ["whisper", "import", str(source)])
+    whisper.main()
+    assert target.read_bytes() == b"valid"
+    source.write_bytes(b"wrong")
+    with pytest.raises(SystemExit, match="^Model setup failed: SpeechError$"):
+        whisper.main()
+    assert target.read_bytes() == b"valid"
+    assert len(list(target.parent.iterdir())) == 1
+    monkeypatch.setattr(sys, "argv", ["whisper", "status"])
+    whisper.main()
+    out = capsys.readouterr().out
+    assert "Whisper ready" in out and str(tmp_path) not in out
+    target.write_bytes(b"wrong")
+    with pytest.raises(SystemExit, match="Windows speech selected"):
+        whisper.main()

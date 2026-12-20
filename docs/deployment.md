@@ -20,7 +20,7 @@ Releases are published on the [GitHub releases page](https://github.com/WilsoftT
 Before running a downloaded installer, check that the signer is the JARVIS test certificate recorded in this repository:
 
 ```powershell
-(Get-AuthenticodeSignature .\JARVIS_1.0.0_x64-setup.exe).SignerCertificate.Thumbprint
+(Get-AuthenticodeSignature .\JARVIS_1.1.0_x64-setup.exe).SignerCertificate.Thumbprint
 # Expect 08F21E118597DC285E7179944E442ED879476C1F
 ```
 
@@ -33,7 +33,7 @@ The status will read `UnknownError`, meaning the root is not trusted, unless the
 - Check the installer against `SHA256SUMS.txt` from the same release folder:
 
 ```powershell
-Get-FileHash .\JARVIS_1.0.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\JARVIS_1.1.0_x64-setup.exe -Algorithm SHA256
 ```
 
 ### Trusting a test-signed release
@@ -59,6 +59,34 @@ $jarvis = "$env:LOCALAPPDATA\JARVIS"
 ```
 
 Use the same form for every command below, run from any folder. `verify` reports missing, changed or unexpected files. Reinstall the same release to repair them. Verification detects damage and incomplete installs. It cannot detect a program that rewrote both a file and the manifest.
+
+## Installed voice and application control
+
+Starting with 1.1.0, **Talk** and **Do** use the embedded runtime. No development checkout is required. Open a normal PowerShell window and check the speech engine.
+
+~~~powershell
+$python = "$env:LOCALAPPDATA\JARVIS\runtime\python.exe"
+& $python -B -m apps.backend.voice.whisper status
+~~~
+
+Without a verified model, status exits 1 and the panel uses Windows speech. To enable Whisper, choose **one** setup command. The first imports an existing model from a local file. Replace the example path with your own. The second contacts Hugging Face to download about 190 MB. Neither setup path uses the microphone.
+
+~~~powershell
+& $python -B -m apps.backend.voice.whisper import "C:\Models\ggml-small.en-q5_1.bin"
+# Alternatively, request the download
+& $python -B -m apps.backend.voice.whisper fetch
+~~~
+
+Run status again. The next Talk turn uses the verified model for wake and dictation. To return to Windows speech, close JARVIS and move the model out of <code>%LOCALAPPDATA%\com.wilsoftlabs.jarvis\models\whisper</code>. The model survives program upgrades and default uninstall. Deleting application data removes it too. Reimport or fetch again to repair a damaged copy.
+
+No apps are registered on first install. List current grants or review a registration in an interactive terminal.
+
+~~~powershell
+& $python -B -m apps.backend.hands list
+& $python -B -m apps.backend.hands register notepad
+~~~
+
+Read the requested permissions before accepting. With local Qwen available, enter a task and choose **Do**. Review each proposed step. Declining ends the task. To revoke the grant, run `& $python -B -m apps.backend.hands remove notepad`. A dictated question still requires a separate click for review.
 
 ## Use the installed commands
 

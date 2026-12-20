@@ -13,6 +13,8 @@ import pytest
 from apps.backend import release
 from apps.backend.core.config import BUNDLE_ID, resolve_home
 from apps.backend.version import DATA_FORMAT, VERSION
+from apps.backend.voice import whisper
+from scripts import build_release
 
 ROOT = Path(__file__).resolve().parents[1]
 DESKTOP = ROOT / "apps" / "desktop"
@@ -331,3 +333,21 @@ def test_the_desktop_shell_mirrors_the_backend_layout():
     assert 'home.join("data").join("emergency.stop")' in shell
     # The installed shell prepares data before the first question, and only then.
     assert '"apps.backend.release", "prepare"' in shell
+
+
+def test_release_includes_voice_and_control_without_model_payload(tmp_path):
+    assert set(build_release.EXTRAS) == {"backend", "documents", "voice"}
+    assert whisper.MODEL == resolve_home() / "models" / "whisper" / whisper.NAME
+    files = build_release.source_files(allow_dirty=True)
+    build_release.stage_app(tmp_path, files, VERSION)
+    backend = tmp_path / "app/apps/backend"
+    for name in (
+        "voice/pipe.py",
+        "voice/whisper.py",
+        "voice/speech.ps1",
+        "hands/pipe.py",
+        "hands/hands.ps1",
+        "hands/Hands.cs",
+    ):
+        assert (backend / name).is_file()
+    assert not list(tmp_path.rglob("*.bin"))

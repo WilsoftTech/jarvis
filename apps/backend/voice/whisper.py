@@ -12,6 +12,7 @@ import math
 import os
 import re
 import sys
+import tempfile
 import threading
 import time
 import unicodedata
@@ -22,7 +23,7 @@ from ctypes import wintypes
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from ..core.config import CODE_ROOT
+from ..core.config import HOME
 from .windows import SpeechError
 
 REVISION = "5359861c739e955e79d9a303bcbc70fb988958b1"
@@ -30,7 +31,7 @@ NAME = "ggml-small.en-q5_1.bin"
 SHA256 = "bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30"
 SIZE = 190098681
 URL = f"https://huggingface.co/ggerganov/whisper.cpp/resolve/{REVISION}/{NAME}"
-MODEL = CODE_ROOT / "models" / "whisper" / NAME
+MODEL = HOME / "models" / "whisper" / NAME
 
 RATE = 16000
 CHUNK = RATE // 10  # samples per 100 ms buffer
@@ -61,13 +62,13 @@ _GREETINGS = {"hey", "hi", "hay", "ok", "okay"}
 
 
 def installed() -> bool:
-    """True when the optional package is present and the model has the pinned size."""
+    """True when the optional package is present and the local model matches its pin."""
     try:
         import pywhispercpp.model  # noqa: F401
-    except ImportError:
+    except (ImportError, OSError):
         return False
     try:
-        return MODEL.stat().st_size == SIZE
+        return MODEL.stat().st_size == SIZE and _digest(MODEL) == SHA256
     except OSError:
         return False
 
@@ -90,12 +91,15 @@ def fetch(
             time.sleep(2 * attempt)
 
 
-def _download(target: Path, url: str, digest: str, size: int) -> None:
+def _download(target: Path, url: str | Path, digest: str, size: int) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
-    partial = target.with_name(target.name + ".part")
     check = hashlib.sha256()
-    try:
-        with urllib.request.urlopen(url, timeout=60) as response, partial.open("wb") as out:
+    with tempfile.TemporaryDirectory(dir=target.parent) as folder:
+        partial = Path(folder) / "model.part"
+        stream = (
+            url.open("rb") if isinstance(url, Path) else urllib.request.urlopen(url, timeout=60)
+        )
+        with stream as response, partial.open("wb") as out:
             while block := response.read(1 << 20):
                 check.update(block)
                 out.write(block)
@@ -104,8 +108,6 @@ def _download(target: Path, url: str, digest: str, size: int) -> None:
         if partial.stat().st_size != size or check.hexdigest() != digest:
             raise SpeechError("Model download failed its checksum")
         os.replace(partial, target)
-    finally:
-        partial.unlink(missing_ok=True)
 
 
 def _digest(path: Path) -> str:
@@ -366,12 +368,26 @@ async def dictate(
 
 
 def main() -> None:
-    if sys.argv[1:] != ["fetch"]:
-        raise SystemExit("Usage: python -m apps.backend.voice.whisper fetch")
+    args = sys.argv[1:]
+    if args == ["status"]:
+        if installed():
+            print("Whisper ready for wake and dictation.")
+            return
+        raise SystemExit("Whisper unavailable. Windows speech selected.")
     try:
-        fetch()
+        if args == ["fetch"]:
+            fetch()
+        elif len(args) == 2 and args[0] == "import":
+            source = Path(args[1])
+            if source.drive.startswith("\\\\") or not source.is_file():
+                raise SpeechError("Expected a local model file")
+            _download(MODEL, source, SHA256, SIZE)
+        else:
+            raise SystemExit(
+                "Usage: python -m apps.backend.voice.whisper fetch | import FILE | status"
+            )
     except (OSError, SpeechError) as exc:
-        raise SystemExit(f"Model fetch failed: {type(exc).__name__}") from None
+        raise SystemExit(f"Model setup failed: {type(exc).__name__}") from None
     print(f"Whisper model ready: models/whisper/{NAME}")
 
 

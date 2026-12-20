@@ -35,7 +35,7 @@ PYTHON_VERSION = "3.14.11"
 EMBED = ROOT / ".tools" / "python-embed" / f"python-{PYTHON_VERSION}-embed-amd64.zip"
 # SHA-256 of the python.org download, recorded when it was approved on 19 Dec 2026.
 EMBED_SHA256 = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
-EXTRAS = ("backend", "documents")
+EXTRAS = ("backend", "documents", "voice")
 CERT_SUBJECT = "CN=Wilsoft Labs JARVIS Test Signing"
 PTH = "python314.zip\r\n.\r\nLib\\site-packages\r\n..\\app\r\n"
 
@@ -129,7 +129,7 @@ def stage_runtime(stage: Path, env: dict) -> None:
     requirements = stage.parent / f"{stage.name}-requirements.txt"
     extras = [arg for extra in EXTRAS for arg in ("--extra", extra)]
     run(
-        [uv(), "export", "--frozen", "--no-dev", "--no-emit-project", *extras,
+        [uv(), "export", "--locked", "--no-dev", "--no-emit-project", *extras,
          "--format", "requirements.txt", "--output-file", str(requirements)],
         env=env,
     )  # fmt: skip
@@ -217,6 +217,17 @@ def main(arguments: list[str] | None = None) -> int:
         stage_app(stage, files, options.version)
         stage_runtime(stage, env)
         compile_payload(stage, env)
+        # Exercise native wheels under the isolated embedded interpreter before signing.
+        run(
+            [
+                str(stage / "runtime" / "python.exe"),
+                "-B",
+                "-c",
+                "import numpy, pywhispercpp.model, apps.backend.hands.pipe, apps.backend.voice.pipe",
+            ],
+            cwd=stage,
+            env=env,
+        )
         manifest = release.build_manifest(stage, version=options.version, python=PYTHON_VERSION)
         (stage / "app" / release.RELEASE_MANIFEST).write_text(
             json.dumps(manifest, sort_keys=True, indent=1), encoding="utf-8"

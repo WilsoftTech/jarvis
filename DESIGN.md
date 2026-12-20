@@ -57,6 +57,10 @@ The [Windows assistant](docs/phases/phase-08.md) embeds a React and TypeScript i
 
 The [assistant](docs/phases/phase-16.md) opens the microphone for one operator-started turn. The Rust host starts a private voice worker that reuses the Phase 07 speech adapter. Fixed commands are answered locally. Dictated questions only fill the question box and keep the Phase 08 review. Speech never approves. Mute, dismissal and the emergency stop close the device. [ADR 018](docs/decisions/ADR-018.md) records the boundary.
 
+## Phase 20 release integration
+
+The installed application uses the same voice and task workers as the checkout. The embedded interpreter imports the locked voice wheels before signing. Model files live under the resolved user home, outside the program manifest and data backups. The voice worker checks the pinned digest before loading the model. Missing or damaged files select Windows speech. See [ADR 022](docs/decisions/ADR-022.md).
+
 ## Phase 17 approved application control
 
 The [assistant](docs/phases/phase-17.md) can drive applications the operator registered at a terminal. The Rust host starts one private worker per task. Local Qwen turns the request into a plan of typed steps that is checked against the registry, and the host puts one step at a time under single-use, 30-second review. The worker resolves each step's target in a window it opened itself, outlines it, and resolves it again before dispatch through a per-task native UI Automation host. Office programs are navigation only. [ADR 019](docs/decisions/ADR-019.md) records the trust boundary.
