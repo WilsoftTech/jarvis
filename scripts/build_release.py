@@ -177,6 +177,26 @@ def compile_payload(stage: Path, env: dict) -> None:
     )  # fmt: skip
 
 
+def finalize_payload(stage: Path, version: str, env: dict) -> None:
+    compile_payload(stage, env)
+    # Exercise native wheels under the isolated embedded interpreter before signing.
+    run(
+        [
+            str(stage / "runtime" / "python.exe"),
+            "-B",
+            "-c",
+            "import numpy, pywhispercpp.model, apps.backend.hands.pipe, apps.backend.voice.pipe",
+        ],
+        cwd=stage,
+        env=env,
+    )
+    manifest = release.build_manifest(stage, version=version, python=PYTHON_VERSION)
+    (stage / "app" / release.RELEASE_MANIFEST).write_text(
+        json.dumps(manifest, sort_keys=True, indent=1), encoding="utf-8"
+    )
+    print(f"Staged {len(manifest['files'])} program files for {version}.")
+
+
 def bundle(stage: Path, version: str, thumbprint: str, env: dict) -> Path:
     run(["npm.cmd", "run", "build"], cwd=DESKTOP, env=env)
     relative = os.path.relpath(stage, TAURI).replace("\\", "/")
@@ -238,23 +258,7 @@ def main(arguments: list[str] | None = None) -> int:
         stage_app(stage, files, options.version)
         stage_runtime(stage, env)
         sign_voice_libraries(stage, thumbprint)
-        compile_payload(stage, env)
-        # Exercise native wheels under the isolated embedded interpreter before signing.
-        run(
-            [
-                str(stage / "runtime" / "python.exe"),
-                "-B",
-                "-c",
-                "import numpy, pywhispercpp.model, apps.backend.hands.pipe, apps.backend.voice.pipe",
-            ],
-            cwd=stage,
-            env=env,
-        )
-        manifest = release.build_manifest(stage, version=options.version, python=PYTHON_VERSION)
-        (stage / "app" / release.RELEASE_MANIFEST).write_text(
-            json.dumps(manifest, sort_keys=True, indent=1), encoding="utf-8"
-        )
-        print(f"Staged {len(manifest['files'])} program files for {options.version}.")
+        finalize_payload(stage, options.version, env)
         installer = bundle(stage, options.version, thumbprint, env)
         if not release.verify(stage).ok:
             raise BuildError("Program files changed during bundling")

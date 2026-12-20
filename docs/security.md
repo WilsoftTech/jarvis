@@ -114,6 +114,17 @@ model selects Windows speech. Registration and approval are unchanged. The insta
 imports no application grants from a checkout. Test signing confers no authorization
 to publish 1.1.0.
 
+## Windows continuous integration
+
+Treat pull request code, dependencies and generated installers as untrusted. The Windows
+workflow uses a disposable hosted runner, read-only repository access, commit-pinned
+actions and checkout without persisted credentials. Keep signing material, developer
+settings, real app grants and model files off the runner. Run the unsigned installer
+only in a disposable environment with an empty profile. The environment checks prevent
+accidental use on a developer PC. They cannot isolate hostile code. Never run an
+untrusted contribution on a personal or self-hosted runner. No signing, deployment,
+model interaction or artifact upload is part of this job.
+
 ## Mandatory invariants across all phases
 
 The [roadmap](ROADMAP.md) places consent checks before screen capture in Phase 02 and authorization and emergency cancellation before computer control in Phase 03. Apply them to every later action channel. Phase 14 evaluates enforcement and reliability before the Phase 15 release.

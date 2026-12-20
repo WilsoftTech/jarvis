@@ -57,6 +57,10 @@ The [Windows assistant](docs/phases/phase-08.md) embeds a React and TypeScript i
 
 The [assistant](docs/phases/phase-16.md) opens the microphone for one operator-started turn. The Rust host starts a private voice worker that reuses the Phase 07 speech adapter. Fixed commands are answered locally. Dictated questions only fill the question box and keep the Phase 08 review. Speech never approves. Mute, dismissal and the emergency stop close the device. [ADR 018](docs/decisions/ADR-018.md) records the boundary.
 
+## Phase 21 continuous integration
+
+The Windows verification job installs locked dependencies on an ephemeral runner and calls the same PowerShell checks used locally. The test-only NSIS builder shares payload preparation and manifest generation with the release builder. It uses separate output and never requests a certificate. The [signed release lifecycle](docs/phases/phase-20.md) remains an operator-run check. See [ADR 023](docs/decisions/ADR-023.md).
+
 ## Phase 20 release integration
 
 The installed application uses the same voice and task workers as the checkout. The embedded interpreter imports the locked voice wheels before signing. Model files live under the resolved user home, outside the program manifest and data backups. The voice worker checks the pinned digest before loading the model. Missing or damaged files select Windows speech. See [ADR 022](docs/decisions/ADR-022.md).

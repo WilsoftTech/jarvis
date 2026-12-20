@@ -1,0 +1,68 @@
+name: Windows CI
+
+on:
+  pull_request:
+  push:
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Windows verification
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONUTF8: '1'
+      RUSTUP_TOOLCHAIN: stable
+      UV_PYTHON_DOWNLOADS: never
+      CARGO_TARGET_DIR: ${{ github.workspace }}\build\ci\target
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.14'
+          architecture: x64
+      - uses: astral-sh/setup-uv@eac588ad8def6316056a12d4907a9d4d84ff7a3b # v7.3.0
+        with:
+          version: '0.13.17'
+          enable-cache: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Install locked Python wheels
+        run: uv sync --locked --all-extras --no-build --python 3.14
+      - name: Python dependencies, lint, tests and security audit
+        run: ./scripts/ci.ps1 -Check Python
+      - name: Install locked desktop dependencies
+        working-directory: apps/desktop
+        run: npm.cmd ci --ignore-scripts --no-audit --no-fund
+      - name: Resolve locked Rust crates
+        run: cargo fetch --locked --target x86_64-pc-windows-msvc --manifest-path apps/desktop/src-tauri/Cargo.toml
+      - name: Desktop tests, TypeScript build, Rust and headless Edge
+        run: ./scripts/ci.ps1 -Check Desktop
+      - name: Fetch pinned embeddable runtime
+        run: |
+          $archive = 'python-3.14.11-embed-amd64.zip'
+          New-Item -ItemType Directory -Force .tools/python-embed | Out-Null
+          Invoke-WebRequest "https://www.python.org/ftp/python/3.14.11/$archive" -OutFile ".tools/python-embed/$archive"
+      - name: Build unsigned NSIS test installer
+        run: ./scripts/ci.ps1 -Check Installer
+      - name: Install, verify workers and uninstall
+        env:
+          CI_RUNNER_KIND: ${{ runner.environment }}
+        run: ./scripts/smoke_installer.ps1 -Folder build/ci/smoke
+      - name: Check for changes to tracked sources and locks
+        run: git diff --exit-code HEAD --
