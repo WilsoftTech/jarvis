@@ -2,6 +2,14 @@
 
 This guide is for the person installing, upgrading, rolling back or removing JARVIS on a Windows PC. See the [Phase 20 release checks](phases/phase-20.md) and [original build prerequisites](phases/phase-15.md).
 
+## Check program files without launching JARVIS
+
+Before running a restored or newly installed copy, use a trusted checkout
+and an independently recorded version and manifest digest. Follow the
+[Phase 28 instructions](phases/phase-28.md). If the check fails, keep the
+copy stopped, confirm the expected release and investigate the mismatch.
+Keep the original evidence and use a verified rollback package if needed.
+
 ## Release signing
 
 After preparing the unsigned CI build, run the [Phase 27 packaging check](phases/phase-27.md)

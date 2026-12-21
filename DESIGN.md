@@ -57,6 +57,14 @@ The [Windows assistant](docs/phases/phase-08.md) embeds a React and TypeScript i
 
 The [assistant](docs/phases/phase-16.md) opens the microphone for one operator-started turn. The Rust host starts a private voice worker that reuses the Phase 07 speech adapter. Fixed commands are answered locally. Dictated questions only fill the question box and keep the Phase 08 review. Speech never approves. Mute, dismissal and the emergency stop close the device. [ADR 018](docs/decisions/ADR-018.md) records the boundary.
 
+## Phase 28 external payload verification
+
+The checkout verifier checks an independently supplied manifest hash before
+and after scanning the program directories. It reuses the checkout's bounded
+reader pool and manifest rules. The staged check also requires both release
+packages to match the tracked record. [ADR 030](docs/decisions/ADR-030.md)
+describes the trust assumptions and scope.
+
 ## Phase 27 signing callback coverage
 
 The Windows builder checks each NSIS plug-in, the temporary uninstaller

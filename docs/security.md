@@ -1,5 +1,16 @@
 # Security boundaries
 
+## Offline payload review
+
+Run [the checkout verifier](phases/phase-28.md) from a trusted checkout
+and environment. Establish the expected version and manifest digest separately
+from the directory being checked. Use a stable snapshot with trusted parent
+directories and no concurrent writers. The checker reads program files under
+`app` and `runtime`. It rejects redirected roots and checks manifest identity
+before and after scanning. A writer racing the scan can invalidate the result.
+Desktop binaries, the uninstaller, Windows trust and user data are outside
+the manifest. Keep signature and lifecycle checks separate.
+
 ## Windows production signing
 
 Only the offline plan is authorized for Phase 26 verification. A live build

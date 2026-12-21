@@ -33,6 +33,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [25 · Windows release review](phases/phase-25.md) | 100% complete | Compare the 1.1.1 candidate and 1.1.0 rollback files to the recorded checksums and verify each Sandbox check. Independent approval, production signing and physical microphone replacement remain open. |
 | [26 · Windows signing workflow](phases/phase-26.md) | 100% complete | Offline argument checks, isolated output and simulated signing through Tauri and NSIS. Live signing, timestamp verification on a clean host and independent review remain open. |
 | [27 · Windows packaging callbacks](phases/phase-27.md) | 100% complete | Verified all eight offline callback routes. Production builds require each expected NSIS file. Live signing and clean Windows validation remain open. |
+| [28 · Offline payload verification](phases/phase-28.md) | 100% complete | Verified 6,198 staged files from a separate checkout environment across two test releases. Clean Windows installation checks and independent approval remain open. |
 
 ## Proposals
 

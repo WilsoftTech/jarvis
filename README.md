@@ -19,6 +19,13 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 28 - Verify release files from a trusted checkout
+
+Run `.venv\Scripts\python.exe -I -B scripts/check_payload.py --staged`
+to check the 1.1.0 and 1.1.1 test packages and their staged program files.
+The [verification guide](docs/phases/phase-28.md) also covers checking a
+single program directory without running its Python interpreter.
+
 ## Phase 27 - Check Windows packaging offline
 
 Run `./scripts/ci.ps1 -Check Signing` with the [prepared Windows toolchain](docs/phases/phase-27.md)
