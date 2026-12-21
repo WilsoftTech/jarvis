@@ -53,6 +53,12 @@ For accelerated search of large local memory stores, include the optional `memor
 
 ## Phase 22 - Voice recovery
 
+If Talk reports that the microphone cannot open, check the Windows default
+input and desktop microphone permission. For **No speech detected**, check
+the input volume and wait for **Say Hey Jarvis** before speaking.
+The [voice troubleshooting guide](docs/phases/phase-22.md)
+also covers a startup failure that can occur before capture begins.
+
 Press **Talk** for one turn. If the microphone disconnects or a turn stalls, wait for the microphone indicator to switch off, check the Windows default input and press **Talk** again. JARVIS never retries capture automatically. A successful question stays editable until you send it. See [Phase 22](docs/phases/phase-22.md) for verification and performance results.
 
 ## Phase 21 - Windows continuous integration

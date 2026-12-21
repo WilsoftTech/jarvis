@@ -35,6 +35,18 @@ def test_steady_room_noise_is_not_speech():
     assert whisper.endpoint(chunks(*[900.0] * 200), threading.Event()) == b""
 
 
+def test_quiet_question_survives_softer_syllables_after_wake():
+    levels = [15] * 4 + [190] * 4 + [70] * 8 + [220] * 5 + [15] * 12
+    audio = whisper.endpoint(chunks(*levels), threading.Event(), 80, 6)
+    assert b"0020" in audio and audio.endswith(b"0026")
+
+
+def test_quiet_background_cannot_start_or_prolong_an_unconfirmed_burst():
+    levels = [10] * 5 + [180] * 2 + [70] * 90
+    assert whisper.endpoint(chunks(*levels), threading.Event()) == b""
+    assert whisper.endpoint(chunks(10, 180, 180), threading.Event()) == b""
+
+
 def test_long_speech_is_cut_at_the_limit():
     audio = whisper.endpoint(chunks(QUIET, *[LOUD] * 400), threading.Event())
     assert len(audio) // 4 == whisper.MAX_SECONDS * 10 + 1
@@ -171,6 +183,14 @@ def test_unsure_whisper_result_is_nothing_clear():
     result = {"text": "our guests", "confidence": whisper.CONFIDENCE - 0.01}
     events, _ = run("listen", "", result)
     assert events[-1] == ("notice", "Nothing clear was heard.")
+
+
+@pytest.mark.parametrize("wake_silent", [True, False])
+def test_silence_explains_input_level_without_speaking(wake_silent):
+    silence = {"text": "", "confidence": 0, "no_speech": True}
+    events, calls = run("listen", "", silence, silence if wake_silent else HEARD_WAKE)
+    assert events[-1][0] == "notice" and "No speech detected" in events[-1][1]
+    assert not calls
 
 
 def test_generated_audio_checks_keep_windows_dictation():
@@ -352,7 +372,12 @@ def test_device_failure_does_not_rearm_and_next_turn_can_open(monkeypatch, failu
     failed, replacement = Device(failure), Device()
     devices = iter([failed, replacement])
     monkeypatch.setattr(whisper.ctypes, "WinDLL", lambda _: next(devices))
-    with pytest.raises(SpeechError), whisper.microphone(threading.Event()) as buffers:
+    expected = (
+        whisper.CaptureInterrupted
+        if failure in {"waveInReset", "waveInUnprepareHeader", "waveInClose"}
+        else whisper.InputUnavailable
+    )
+    with pytest.raises(expected), whisper.microphone(threading.Event()) as buffers:
         next(buffers)
     assert failed.calls.count("waveInOpen") == 1
     assert failed.calls.count("waveInUnprepareHeader") == prepared
@@ -367,7 +392,10 @@ def test_device_failure_does_not_rearm_and_next_turn_can_open(monkeypatch, failu
 def test_bad_capture_length_discards_audio_and_releases_device(monkeypatch, length):
     device = Device(length=length)
     monkeypatch.setattr(whisper.ctypes, "WinDLL", lambda _: device)
-    with pytest.raises(SpeechError), whisper.microphone(threading.Event()) as buffers:
+    with (
+        pytest.raises(whisper.CaptureInterrupted),
+        whisper.microphone(threading.Event()) as buffers,
+    ):
         next(buffers)
     assert device.calls[-1] == "waveInClose"
     assert device.calls.count("waveInAddBuffer") == 4

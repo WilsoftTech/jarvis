@@ -100,6 +100,17 @@ The real-time engine lets pull producers wait for their previous observation to 
 
 ## Phase 22 voice recovery
 
+On a listen request the worker imports the optional Whisper runtime before
+starting the thread that waits for cancellation on stdin. A cold NumPy
+import stalled with that read pending on Windows. The worker still checks
+the model digest under cancellation before capture. The desktop watchdog
+covers the entire startup. Playback skips the import.
+
+The local microphone reader uses a higher volume threshold for starting
+speech than for continuing an established phrase. This retains quiet syllables
+without counting them toward the three loud buffers required to start.
+The recognizer still applies the existing wake and transcription confidence checks.
+
 Each voice request owns a Windows job. The desktop reads events on a separate thread so it can enforce stage deadlines even if the worker stops writing. Only a successful exit can publish the pending result. The next Talk request starts a new worker and resolves the default input again. See [ADR 024](docs/decisions/ADR-024.md).
 
 ## Phase 21 continuous integration

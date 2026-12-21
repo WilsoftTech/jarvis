@@ -7,6 +7,7 @@ import os
 import pytest
 
 from apps.backend import emergency
+from apps.backend.voice import pipe, whisper
 from apps.backend.voice.pipe import clean, command_of, parse, serve, turn
 from apps.backend.voice.windows import SpeechError
 
@@ -133,6 +134,37 @@ def test_unknown_speech_result_fails_closed():
         run("speak", "hello", Broken())
 
 
+@pytest.mark.parametrize(
+    "failure,expected",
+    [
+        (whisper.InputUnavailable, b"Can't open"),
+        (whisper.CaptureInterrupted, b"Microphone input stopped"),
+    ],
+)
+@pytest.mark.parametrize("second_read", [False, True])
+def test_capture_failure_returns_one_safe_notice_without_retry(
+    tmp_path, failure, expected, second_read
+):
+    sink = io.BytesIO()
+    calls = []
+
+    async def dictate(listening, transcribing, *, wake=False):
+        calls.append(wake)
+        if second_read and wake:
+            return {"text": "Hey Jarvis", "confidence": 1.0}
+        raise failure("private device name")
+
+    read, write = os.pipe()
+    with os.fdopen(read, "rb", buffering=0) as source, os.fdopen(write, "wb", 0) as writer:
+        writer.write(b"listen\n")
+        asyncio.run(serve(source, sink, FakeSpeech(), tmp_path / "stop", dictate))
+    lines = sink.getvalue().splitlines()
+    assert calls == ([True, False] if second_read else [True])
+    assert lines[-1].startswith(b"notice " + expected)
+    assert all(line == b"stage opening" for line in lines[:-1])
+    assert b"private" not in sink.getvalue()
+
+
 def test_serve_writes_only_protocol_lines(tmp_path):
     sink = io.BytesIO()
     read, write = os.pipe()
@@ -197,9 +229,8 @@ def test_the_shared_stop_refuses_and_interrupts_a_turn(tmp_path):
 
 @pytest.mark.parametrize("request_line", [b"fixture hello\n", b"render hello\n", b"speak hello\n"])
 def test_non_capture_requests_never_probe_whisper(monkeypatch, request_line, tmp_path):
-    from apps.backend.voice import whisper
-
     monkeypatch.setattr(whisper, "installed", lambda: pytest.fail("unneeded model access"))
+    monkeypatch.setattr(whisper, "load_runtime", lambda: pytest.fail("unneeded runtime load"))
     read, write = os.pipe()
     with os.fdopen(read, "rb", buffering=0) as source, os.fdopen(write, "wb", 0) as writer:
         writer.write(request_line)
@@ -208,10 +239,44 @@ def test_non_capture_requests_never_probe_whisper(monkeypatch, request_line, tmp
         )
 
 
+@pytest.mark.parametrize("available", [True, False])
+def test_native_import_precedes_blocking_stdin_but_hash_is_guarded(
+    tmp_path, monkeypatch, available
+):
+    events = []
+    thread = pipe.Thread
+
+    def watcher(**options):
+        events.append("watcher")
+        return thread(**options)
+
+    def load():
+        events.append("import")
+        return available
+
+    def verify():
+        events.append("hash")
+        return True
+
+    async def capture(*args, **kwargs):
+        events.append("capture")
+        return {"text": "", "confidence": 0}
+
+    monkeypatch.setattr(pipe, "Thread", watcher)
+    monkeypatch.setattr(whisper, "load_runtime", load)
+    monkeypatch.setattr(whisper, "installed", verify)
+    monkeypatch.setattr(whisper, "dictate", capture)
+    speech = FakeSpeech(wake="unrecognized")
+    read, write = os.pipe()
+    with os.fdopen(read, "rb", buffering=0) as source, os.fdopen(write, "wb", 0) as writer:
+        writer.write(b"listen\n")
+        asyncio.run(serve(source, io.BytesIO(), speech, tmp_path / "stop", select_engine=True))
+    assert events == ["import", "watcher"] + (["hash", "capture"] if available else [])
+    assert bool(speech.calls) is not available
+
+
 def test_cancel_during_model_check_never_starts_capture(monkeypatch, tmp_path):
     from threading import Event
-
-    from apps.backend.voice import whisper
 
     async def exercise():
         loop = asyncio.get_running_loop()
@@ -223,6 +288,7 @@ def test_cancel_during_model_check_never_starts_capture(monkeypatch, tmp_path):
             return False
 
         monkeypatch.setattr(whisper, "installed", checking)
+        monkeypatch.setattr(whisper, "load_runtime", lambda: True)
         speech, sink = FakeSpeech(), io.BytesIO()
         read, write = os.pipe()
         with os.fdopen(read, "rb", buffering=0) as source, os.fdopen(write, "wb", 0) as writer:

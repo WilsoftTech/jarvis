@@ -41,7 +41,8 @@ SILENCE_CHUNKS = 10  # one second of quiet ends the read
 PREROLL_CHUNKS = 3
 STALL_SECONDS = 1.0  # a 100 ms buffer this late means the device stopped (sleep, unplugged)
 MIN_SPEECH_CHUNKS = 3  # a click, cough or chime shorter than 0.3 s is not an utterance
-MIN_LEVEL = 400  # RMS of 16-bit samples; quieter sound never counts as speech
+MIN_LEVEL = 100  # RMS of 16-bit samples, still subject to the room noise threshold
+CONTINUE_LEVEL = 50  # retain quieter syllables once speech has started
 # Geometric mean of token probabilities. A heuristic first cutoff, like ADR-009's.
 CONFIDENCE = 0.4
 # whisper.cpp encodes a 30 s window (1500 frames) by default. Fitting it to the audio plus
@@ -61,11 +62,26 @@ WAKE_CONFIDENCE = 0.3
 _GREETINGS = {"hey", "hi", "hay", "ok", "okay"}
 
 
-def installed() -> bool:
-    """True when the optional package is present and the local model matches its pin."""
+class InputUnavailable(SpeechError):
+    """Windows could not open the default capture device."""
+
+
+class CaptureInterrupted(SpeechError):
+    """An open input stream stopped delivering complete audio."""
+
+
+def load_runtime() -> bool:
+    """Import the optional native runtime without reading the model or using a device."""
     try:
         import pywhispercpp.model  # noqa: F401
     except (ImportError, OSError):
+        return False
+    return True
+
+
+def installed() -> bool:
+    """True when the optional package is present and the local model matches its pin."""
+    if not load_runtime():
         return False
     try:
         return MODEL.stat().st_size == SIZE and _digest(MODEL) == SHA256
@@ -145,6 +161,7 @@ def endpoint(
             raise asyncio.CancelledError
         floor = min(floor, rms)
         loud = rms >= max(MIN_LEVEL, floor * 3)
+        audible = rms >= max(CONTINUE_LEVEL, floor * 2)
         kept.append(chunk)
         if not spoken:
             kept = kept[-PREROLL_CHUNKS - 1 :]
@@ -155,7 +172,8 @@ def endpoint(
             continue
         spoken += 1
         loud_total += loud
-        quiet = 0 if loud else quiet + 1
+        ongoing = audible if loud_total >= MIN_SPEECH_CHUNKS else loud
+        quiet = 0 if ongoing else quiet + 1
         if quiet >= silence and loud_total < MIN_SPEECH_CHUNKS:
             if count >= WAIT_SECONDS * 10:
                 return b""
@@ -164,7 +182,7 @@ def endpoint(
             continue
         if quiet >= silence or spoken >= limit:
             break
-    return b"".join(kept)
+    return b"".join(kept) if loud_total >= MIN_SPEECH_CHUNKS else b""
 
 
 class _Format(ctypes.Structure):
@@ -210,18 +228,18 @@ def microphone(stop: threading.Event) -> Iterator[Iterator[tuple[float, bytes]]]
     if winmm.waveInOpen(
         ctypes.byref(handle), wintypes.UINT(0xFFFFFFFF), ctypes.byref(fmt), 0, 0, 0
     ):
-        raise SpeechError("No microphone")
+        raise InputUnavailable
     try:
         for h in headers:
             if winmm.waveInPrepareHeader(handle, ctypes.byref(h), size):
-                raise SpeechError("Microphone setup failed")
+                raise InputUnavailable
             prepared.append(h)
             if winmm.waveInAddBuffer(handle, ctypes.byref(h), size):
-                raise SpeechError("Microphone buffer refused")
+                raise InputUnavailable
         if stop.is_set():
             raise asyncio.CancelledError
         if winmm.waveInStart(handle):
-            raise SpeechError("Microphone did not start")
+            raise InputUnavailable
 
         def chunks() -> Iterator[tuple[float, bytes]]:
             index = 0
@@ -232,19 +250,19 @@ def microphone(stop: threading.Event) -> Iterator[Iterator[tuple[float, bytes]]]
                     if stop.is_set():
                         return
                     if time.monotonic() > due:
-                        raise SpeechError("Microphone stopped delivering audio")
+                        raise CaptureInterrupted
                     time.sleep(0.01)
                 if stop.is_set():
                     return
                 # A disconnected device can complete buffers without delivering valid PCM.
                 # Never read outside the allocation or pass partial frames to the decoder.
                 if h.dwBytesRecorded != CHUNK * 2:
-                    raise SpeechError("Incomplete microphone buffer")
+                    raise CaptureInterrupted
                 data = buffers[index].raw
                 h.dwBytesRecorded = 0
                 h.dwFlags = _PREPARED
                 if winmm.waveInAddBuffer(handle, ctypes.byref(h), size):
-                    raise SpeechError("Microphone buffer refused")
+                    raise CaptureInterrupted
                 index = (index + 1) % len(headers)
                 yield level(memoryview(data).cast("h")), data
 
@@ -255,7 +273,7 @@ def microphone(stop: threading.Event) -> Iterator[Iterator[tuple[float, bytes]]]
             if winmm.waveInUnprepareHeader(handle, ctypes.byref(h), size):
                 failed = True
         if (winmm.waveInClose(handle) or failed) and not stop.is_set():
-            raise SpeechError("Microphone shutdown failed")
+            raise CaptureInterrupted
 
 
 def context(samples: int) -> int:
@@ -361,7 +379,7 @@ async def dictate(
         async with asyncio.timeout(WAIT_SECONDS + MAX_SECONDS + 5):
             audio = await asyncio.to_thread(read)
         if not audio:
-            return {"text": "", "confidence": 0}
+            return {"text": "", "confidence": 0, "no_speech": True}
         transcribing()
         whisper = await model
 

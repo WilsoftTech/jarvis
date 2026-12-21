@@ -16,6 +16,31 @@ JARVIS never reopens the microphone automatically after a failed turn.
 
 ## Failure handling
 
+An early generic audio error can occur before the microphone opens. A
+fresh Windows worker stalled loading NumPy while its cancellation thread
+waited on stdin. The development worker now imports the optional runtime
+first. The same cold-start test then reached wake detection and local
+transcription with synthetic buffers. This fix requires a new build for
+packaged installations. Existing test installers remain unchanged.
+
+If Windows cannot open or start capture, check the default input and desktop
+microphone access. If capture stops delivering complete buffers, reconnect
+the input and press Talk again. These notices contain no device names or
+speech. Failed reads discard pending audio and never retry automatically.
+
+**No speech detected** means the microphone delivered buffers but the
+volume detector found no sustained phrase. Check the input volume and
+wait for the wake prompt. **Wake phrase not recognized** means recognition
+could not confirm the name. Try saying the name and question in one breath.
+
+For quiet input the minimum starting RMS is now 100 on 16-bit samples,
+with a floor of three times the quietest buffer. After three qualifying
+buffers, speech continues down to 50 or twice the noise floor, whichever
+is higher. A synthesized question with peak 100 ms RMS of 240 fell below
+the old cutoff of 400. Both that sample and a louder version at 2,400
+transcribed correctly in local tests. Real microphone performance still
+depends on device gain and background noise.
+
 The host allows 18 seconds for opening, 30 seconds each for wake, listening
 and transcription, and 40 seconds for speech playback. A 120-second overall
 limit covers repeated transitions. See [ADR 024](../decisions/ADR-024.md).

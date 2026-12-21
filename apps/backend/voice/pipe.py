@@ -37,6 +37,7 @@ QUESTION_CHARS = 1024
 SPOKEN_CHARS = 320
 WAKE = {"jarvis", "hey jarvis"}
 COMMANDS = {"hello", "what time is it", "what is the date", "help", "cancel"}
+NO_SPEECH = "No speech detected. Check the input volume and speak after the mic prompt."
 
 
 class Dictate(Protocol):
@@ -95,6 +96,9 @@ async def turn(
         wake = await dictate(
             lambda: emit("stage", "wake"), lambda: emit("stage", "transcribing"), wake=True
         )
+        if wake.get("no_speech") is True:
+            emit("notice", NO_SPEECH)
+            return
         woken, rest = whisper.split_wake(recognized(wake, whisper.WAKE_CONFIDENCE))
         if not recognized(wake, whisper.CONFIDENCE):
             rest = ""  # Confident enough to wake, not to stand as the question.
@@ -114,6 +118,9 @@ async def turn(
         result = await dictate(
             lambda: emit("stage", "listening"), lambda: emit("stage", "transcribing")
         )
+        if result.get("no_speech") is True:
+            emit("notice", NO_SPEECH)
+            return
         threshold = whisper.CONFIDENCE
     else:
         emit("stage", "opening")
@@ -147,9 +154,12 @@ async def serve(
     *,
     select_engine: bool = False,
 ) -> None:
-    """Run one request. Raises on invalid input, a device failure, stop or cancellation."""
+    """Run one request. Known capture failures produce only a fixed notice."""
     emergency.require_clear(flag)
     kind, text = parse(source.readline(REQUEST_BYTES))
+    # On Windows the first NumPy DLL load can stall while another thread
+    # blocks on stdin. Import before the watcher, then hash under cancellation.
+    use_whisper = select_engine and kind == "listen" and whisper.load_runtime()
 
     def emit(event: str, value: str) -> None:
         sink.write(f"{event} {value}\n".encode())
@@ -159,9 +169,17 @@ async def serve(
 
     async def execute() -> None:
         engine = dictate
-        if select_engine and kind == "listen" and await asyncio.to_thread(whisper.installed):
+        if use_whisper and await asyncio.to_thread(whisper.installed):
             engine = whisper.dictate
-        await turn(kind, text, emit, speech, engine)
+        try:
+            await turn(kind, text, emit, speech, engine)
+        except whisper.InputUnavailable:
+            emit(
+                "notice",
+                "Can't open the microphone. Check Windows input and microphone permissions.",
+            )
+        except whisper.CaptureInterrupted:
+            emit("notice", "Microphone input stopped. Check the connection and press Talk again.")
 
     work = asyncio.ensure_future(emergency.guarded(execute(), flag))
 
