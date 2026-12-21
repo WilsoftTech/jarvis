@@ -1,11 +1,15 @@
 """Offline Sandbox probes, executed by the installed interpreter with its isolated ._pth."""
 
+import asyncio
 import os
 import runpy
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import traceback
+from array import array
+from contextlib import aclosing, closing
 from pathlib import Path
 
 from apps.backend.core.config import CODE_ROOT, HOME
@@ -56,6 +60,36 @@ def registry() -> None:
         raise RuntimeError("Expected an empty-registry notice")
 
 
+def memory() -> None:
+    """Exercise the native prefilter, scalar cutoff and final partial batch."""
+    import numpy as np
+
+    from apps.backend.memory.store import VECTOR_DIMS, _scores
+
+    target = [1.0] + [0.0] * (VECTOR_DIMS - 1)
+    misses = np.roll(np.asarray(target, dtype=np.float32), 1).tobytes()
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute("CREATE TABLE samples (vector BLOB)")
+        db.executemany("INSERT INTO samples VALUES (?)", [(misses,)] * 512)
+        db.execute("INSERT INTO samples VALUES (?)", (array("f", target).tobytes(),))
+        rows = db.execute("SELECT rowid, vector FROM samples ORDER BY rowid")
+        if _scores(rows, target, 1.0) != {513: 1.0}:
+            raise RuntimeError("Unexpected search ranking")
+
+
+def geometry() -> None:
+    """Start the installed worker and request two independent samples."""
+    from apps.backend.realtime.sources import layouts
+
+    async def check() -> None:
+        async with aclosing(layouts()) as stream:
+            for _ in range(2):
+                if sum(item["primary"] for item in await anext(stream)) != 1:
+                    raise RuntimeError("Expected one primary display")
+
+    asyncio.run(check())
+
+
 def control(*, decline: bool = False) -> None:
     from apps.backend.hands.__main__ import from_path
 
@@ -102,7 +136,14 @@ if __name__ == "__main__":
     ):
         raise SystemExit("Requires an installed release in Windows Sandbox")
     try:
-        {"voice": voice, "decline": decline_control, "registry": registry}[sys.argv[1]]()
+        probes = {
+            "voice": voice,
+            "decline": decline_control,
+            "registry": registry,
+            "memory": memory,
+            "geometry": geometry,
+        }
+        probes[sys.argv[1]]()
     except Exception as exc:  # noqa: BLE001 - suppress paths and fixture content on failure
         frames = traceback.extract_tb(exc.__traceback__)
         locations = " ".join(f"{frame.name}@{frame.lineno}" for frame in frames)

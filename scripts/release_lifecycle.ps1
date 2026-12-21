@@ -176,7 +176,9 @@ try {
     Add-Check 'no model bundled, Windows speech selected' ($r.code -eq 1 -and $r.err -like '*Windows speech selected*')
     $r = Invoke-Jarvis @('apps.backend.voice.whisper', 'import', 'C:\VoiceModel\ggml-small.en-q5_1.bin')
     Add-Check 'verified offline model import' ($r.code -eq 0)
-    foreach ($probe in 'registry', 'voice', 'decline') {
+    $probes = @('registry', 'voice', 'decline')
+    if ([version]$To -ge [version]'1.1.1') { $probes += @('memory', 'geometry') }
+    foreach ($probe in $probes) {
         $r = Invoke-Jarvis @('C:\Release\release_probe.py', $probe) -Fixture
         $detail = "exit $($r.code)"
         if ($r.code -ne 0) { $detail += ' ' + (($r.err -split '\r?\n' | Select-Object -Last 2) -join ' ') }

@@ -25,9 +25,11 @@ import stat
 import sys
 import time
 from collections.abc import Callable, Iterator, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import batched
 from pathlib import Path, PurePosixPath
 
 from . import emergency
@@ -193,18 +195,29 @@ def verify(install: Path) -> Verification:
     expected: Mapping[str, str] = manifest["files"]
     own = f"app/{RELEASE_MANIFEST}"
     seen, changed, unexpected = set(), [], []
-    for name, path in _walk(install):
-        if name == own:
-            continue
-        if name not in expected or path is None:
-            unexpected.append(name)
-            continue
-        seen.add(name)
+
+    def eligible() -> Iterator[tuple[str, Path]]:
+        for name, path in _walk(install):
+            if name == own:
+                continue
+            if name not in expected or path is None:
+                unexpected.append(name)
+                continue
+            seen.add(name)
+            yield name, path
+
+    def mismatch(item: tuple[str, Path]) -> str | None:
+        name, path = item
         try:
-            if sha256(path) != expected[name]:
-                changed.append(name)
+            return None if sha256(path) == expected[name] else name
         except OSError:
-            changed.append(name)
+            return name
+
+    # Bound open files and queued work. map preserves traversal order even
+    # when a later file finishes first. Only this thread updates the report.
+    with ThreadPoolExecutor(max_workers=4) as readers:
+        for batch in batched(eligible(), 128):
+            changed.extend(name for name in readers.map(mismatch, batch) if name is not None)
     missing = sorted(set(expected) - seen)
     result = Verification(
         manifest["version"], len(expected), tuple(missing), tuple(changed), tuple(unexpected)

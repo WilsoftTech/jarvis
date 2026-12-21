@@ -14,7 +14,7 @@ from apps.backend import release
 from apps.backend.core.config import BUNDLE_ID, resolve_home
 from apps.backend.version import DATA_FORMAT, VERSION
 from apps.backend.voice import whisper
-from scripts import build_release
+from scripts import build_release, release_probe
 
 ROOT = Path(__file__).resolve().parents[1]
 DESKTOP = ROOT / "apps" / "desktop"
@@ -107,6 +107,31 @@ def test_verify_reports_missing_changed_and_unexpected_files(tmp_path, capsys):
     assert result.unexpected == ("app/apps/extra.py",)
     assert release.main(["verify"], install=install) == release.EXIT_FAILED
     assert "Reinstall" in capsys.readouterr().err
+
+
+def test_verify_reads_every_batch_and_reports_io_errors_in_order(tmp_path, monkeypatch):
+    install = _install(tmp_path)
+    files = [install / "runtime" / f"{i:03}.dat" for i in range(260)]
+    for path in files:
+        path.write_bytes(b"original")
+    manifest = release.build_manifest(install, version="1.1.1", python="3.14.11")
+    (install / "app" / "release.json").write_text(json.dumps(manifest), encoding="utf-8")
+    assert release.verify(install).ok
+    files[0].write_bytes(b"modified")
+    files[-1].write_bytes(b"modified")
+    original = release.sha256
+
+    def read(path):
+        if path == files[128]:
+            raise PermissionError(SECRET)
+        return original(path)
+
+    monkeypatch.setattr(release, "sha256", read)
+    result = release.verify(install)
+    assert not result.ok and result.checked == 263
+    assert result.changed == ("runtime/000.dat", "runtime/128.dat", "runtime/259.dat")
+    assert not result.missing and not result.unexpected
+    assert SECRET not in repr(result)
 
 
 def test_malformed_manifests_are_refused(tmp_path):
@@ -345,6 +370,8 @@ def test_release_includes_voice_and_control_without_model_payload(tmp_path):
         "voice/pipe.py",
         "voice/whisper.py",
         "voice/speech.ps1",
+        "realtime/geometry.py",
+        "realtime/sources.py",
         "hands/pipe.py",
         "hands/hands.ps1",
         "hands/Hands.cs",
@@ -376,3 +403,35 @@ def test_voice_signing_rejects_shared_files_before_touching_them(tmp_path, monke
     cache.unlink()
     build_release.sign_voice_libraries(tmp_path, "test")
     assert set(calls[0][-5:]) == {str(packages / name) for name in names}
+
+
+def test_release_memory_probe_checks_result(monkeypatch):
+    pytest.importorskip("numpy")
+    from apps.backend.memory import store
+
+    release_probe.memory()
+    monkeypatch.setattr(store, "_scores", lambda *_: {})
+    with pytest.raises(RuntimeError, match="ranking"):
+        release_probe.memory()
+
+
+@pytest.mark.parametrize("second", [[True, False], [False], [True, True]])
+def test_release_geometry_probe_rechecks_and_closes(monkeypatch, second):
+    from apps.backend.realtime import sources
+
+    closed = []
+
+    async def samples():
+        try:
+            yield [{"primary": True}]
+            yield [{"primary": value} for value in second]
+        finally:
+            closed.append(True)
+
+    monkeypatch.setattr(sources, "layouts", samples)
+    if second.count(True) == 1:
+        release_probe.geometry()
+    else:
+        with pytest.raises(RuntimeError, match="primary display"):
+            release_probe.geometry()
+    assert closed == [True]
