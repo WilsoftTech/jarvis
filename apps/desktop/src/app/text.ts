@@ -9,9 +9,16 @@ export const labels: Record<Phase, string> = {
   answer: "Local response", failed: "Request unavailable", stopped: "Emergency stop active", unavailable: "Data unavailable",
 };
 
+export const voiceCue: Partial<Record<Stage, [string, string]>> = {
+  opening: ["Opening microphone…", "Wait for the prompt before speaking."],
+  wake: ["Say “Hey Jarvis”", "You can ask your question in the same breath."],
+  listening: ["Speak now", "Ask your question."],
+  transcribing: ["Transcribing…", "The microphone is off. Processing on this PC."],
+};
+
 export const mic: Record<Stage, string> = {
-  off: "Mic off", opening: "Mic on · opening…", wake: "Mic on · say “Hey Jarvis”",
-  listening: "Mic on · speak now", transcribing: "Mic off · transcribing…", speaking: "Mic off · speaking", closing: "Closing mic…",
+  off: "Mic off", opening: "Opening…", wake: "Mic on",
+  listening: "Mic on", transcribing: "Mic off", speaking: "Speaking", closing: "Closing…",
 };
 
 /** Step marks and words: state is never carried by colour alone. */

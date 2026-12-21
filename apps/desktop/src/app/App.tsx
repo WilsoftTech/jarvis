@@ -11,7 +11,7 @@ import { TaskCenter } from "../ui/TaskCenter.tsx";
 import { coreLabel, deriveCore } from "./coreState.ts";
 import { useHost, useSettings, useSettledCore, useSystemReducedMotion } from "./hooks.ts";
 import { greeting, lowerQuality, type Quality } from "./settings.ts";
-import { guide, labels, mic, MODEL } from "./text.ts";
+import { guide, labels, mic, MODEL, voiceCue } from "./text.ts";
 
 const fade = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -6 },
   transition: { duration: 0.22, ease: [0.2, 0.8, 0.2, 1] } } as const;
@@ -102,6 +102,7 @@ export function App() {
 
   const canAsk = (phase === "ready" || phase === "answer" || phase === "failed") && !tasking;
   const live = stage !== "off";
+  const cue = connected && canAsk ? voiceCue[stage] : undefined;
   const micOn = stage === "opening" || stage === "wake" || stage === "listening";
   const graphics = graphicsSupport();
   const compact = !!tip || tasking || !!text || phase === "review";
@@ -136,11 +137,13 @@ export function App() {
       <CoreView state={coreState} quality={effective} reducedMotion={reduced}
         paused={hidden || starting || settingsOpen} onSlow={() => setEffective(q => lowerQuality(q))}/>
       <div className="status" role="status" aria-live="polite">
-        <span className="dot" aria-hidden="true"/>{coreLabel[coreState]}
+        <span className="dot" aria-hidden="true"/>{cue && stage === "opening" ? "Preparing" : coreLabel[coreState]}
         <span className="model">Local · {MODEL}</span>
       </div>
       <AnimatePresence mode="popLayout" initial={false}>
-        {view === "tour" && tip && step !== null ? <motion.div key="tour" className="tour" aria-live="polite" {...fade}>
+        {cue ? <div key="voice" className="home" aria-live="polite" aria-atomic="true">
+          <h1>{cue[0]}</h1><p>{cue[1]}</p>
+        </div> : view === "tour" && tip && step !== null ? <motion.div key="tour" className="tour" aria-live="polite" {...fade}>
           <div className="tag">QUICK GUIDE · {step + 1} / {guide.length}</div>
           <h1>{tip.title}</h1><p>{tip.hint}</p>
           <div className="tourNav">

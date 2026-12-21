@@ -55,6 +55,8 @@ STATES: list[tuple[str, dict[str, Any], str]] = [
         {"snapshot": ["answer", 3, "Paris is the capital of France. It sits on the Seine."]},
         "Complete",
     ),
+    ("opening", {"voice": ["opening", 1, "", "", False]}, "Preparing"),
+    ("wake", {"voice": ["wake", 1, "", "", False]}, "Listening"),
     ("listening", {"voice": ["listening", 1, "", "", False]}, "Listening"),
     ("speaking", {"voice": ["speaking", 1, "", "", True]}, "Speaking"),
     ("transcribing", {"voice": ["transcribing", 1, "", "", False]}, "Processing"),
@@ -166,6 +168,21 @@ def run_states(browser: Browser, out: Path, checks: Checks) -> None:
             page.wait_for_timeout(500 if size[0] == 442 else 150)
             got = status(page)
             checks.check(f"{size[0]}x{size[1]} {name} shows {label}", got == label.lower(), got)
+            expected = {
+                "opening": "Opening microphone…",
+                "wake": "Say “Hey Jarvis”",
+                "listening": "Speak now",
+                "transcribing": "Transcribing…",
+            }.get(name)
+            if expected:
+                heading = page.locator(".home h1")
+                checks.check(
+                    f"{size[0]}x{size[1]} {name} cue visible",
+                    heading.inner_text() == expected
+                    and heading.evaluate(
+                        "el => el.getBoundingClientRect().bottom <= el.parentElement.getBoundingClientRect().bottom + 1"
+                    ),
+                )
             ok, issues = fits(page)
             checks.check(f"{size[0]}x{size[1]} {name} fits the window", ok, issues)
             page.screenshot(path=out / f"{size[0]}x{size[1]}-{name}.png")

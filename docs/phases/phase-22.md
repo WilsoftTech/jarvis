@@ -5,8 +5,10 @@ Production acceptance remains open.
 
 ## Operator behavior
 
-Press **Talk** once and wait for the wake prompt. Speak the wake phrase and
-question. The microphone closes before Whisper transcribes. Review the draft
+Press **Talk** once. Wait through **Opening microphone…** until the large
+heading below the orb says **Say “Hey Jarvis”**. The cue is visual only.
+Say the wake phrase and question together, or say just the name and wait
+for **Speak now**. The microphone closes before Whisper transcribes. Review the draft
 before sending. To cancel, use Mute, Esc or dismissal. Emergency stop stays
 latched until restart.
 
@@ -50,6 +52,13 @@ errors fail the turn. Pending results stay private until the worker exits
 successfully and the output stream passes validation.
 
 ## Verification on Windows
+
+The wake cue follow-up passed all eight heading checks across 442 × 640 and
+380 × 540 in Edge. A disposable WebView2 build using generated audio showed
+the opening, wake and transcription headings and filled the correct unsent
+draft. The separate operator-started microphone check recognized the wake
+phrase locally. The offline suite passed 680 Python, 14 desktop and 20 Rust
+tests with one dependency-related skip and one optional native test ignored.
 
 - `cargo fmt --check` and `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/ci.ps1`
   passed. Python passed 572 tests with one dependency-absence case skipped.

@@ -100,6 +100,11 @@ The real-time engine lets pull producers wait for their previous observation to 
 
 ## Phase 22 voice recovery
 
+The main heading follows the host's opening, wake, listening and transcription
+stages. Opening shows Preparing until capture is ready. The footer keeps a
+short device status so the wake instruction fits even at the minimum width.
+The view hides voice instructions when the host is disconnected or stopped.
+
 On a listen request the worker imports the optional Whisper runtime before
 starting the thread that waits for cancellation on stdin. A cold NumPy
 import stalled with that read pending on Windows. The worker still checks
