@@ -1,6 +1,6 @@
 # JARVIS engineering roadmap
 
-**23 phases · 23 implementations complete**
+**24 phases · 24 implementations complete**
 
 Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately.
 
@@ -29,6 +29,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [21 · Windows continuous integration](phases/phase-21.md) | 100% complete | Local Python, desktop, Rust and headless Edge checks passed. The unsigned NSIS installer passed an offline Windows Sandbox smoke test. Workflow lint passed. The first GitHub-hosted run and required-check settings remain unverified. |
 | [22 · Voice and runtime reliability](phases/phase-22.md) | 100% complete | Operator confirmed real dictation in the updated panel. Cancellation and simulated device recovery passed. Runtime acceptance, physical device replacement and battery coverage are tracked separately in the phase guide. |
 | [23 · Runtime performance](phases/phase-23.md) | 100% complete | All ten budgets passed on mains with sustained geometry and synthetic command streams and optional NumPy search. Battery, physical device replacement and independent release checks remain open. |
+| [24 · Windows candidate verification](phases/phase-24.md) | 100% complete | All ten runtime budgets and six package budgets passed on battery. The local test-signed 1.1.1 candidate passed 62/62 offline Sandbox checks including upgrade and rollback with 1.1.0. Physical microphone replacement and independent approval remain open. |
 
 ## Proposals
 

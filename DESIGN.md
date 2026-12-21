@@ -57,6 +57,12 @@ The [Windows assistant](docs/phases/phase-08.md) embeds a React and TypeScript i
 
 The [assistant](docs/phases/phase-16.md) opens the microphone for one operator-started turn. The Rust host starts a private voice worker that reuses the Phase 07 speech adapter. Fixed commands are answered locally. Dictated questions only fill the question box and keep the Phase 08 review. Speech never approves. Mute, dismissal and the emergency stop close the device. [ADR 018](docs/decisions/ADR-018.md) records the boundary.
 
+## Phase 24 candidate verification
+
+Release verification uses four readers and batches of 128 files. The caller checks manifest membership and collects results in traversal order. No content checks are cached. See [ADR 026](docs/decisions/ADR-026.md).
+
+The offline release lifecycle runs geometry and memory probes for candidates from 1.1.1 onward. The installed interpreter requests two monitor samples and checks the search cutoff across a full batch and a partial batch. Earlier releases retain their original checks. The test version override preserves the previous installer and keeps data format 1.
+
 ## Phase 23 runtime performance
 
 The scheduler selects due jobs and active jobs with no timestamp in ID order. It trims run history by ID while retaining separate durable transactions for claiming and completing each job.

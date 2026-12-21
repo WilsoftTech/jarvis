@@ -19,6 +19,10 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 24 - Windows candidate verification
+
+The [Phase 24 checks](docs/phases/phase-24.md) cover battery performance and the separate 1.1.1 test installer. The test build uses the existing local certificate and is intended only for disposable machines. The source version remains 1.1.0.
+
 ## Phase 23 - Runtime performance
 
 For accelerated search of large local memory stores, include the optional `memory` extra alongside `backend`. Existing databases need no migration. Run `uv run --locked --extra backend --extra memory python -B -m scripts.bench_budgets` with the approved local models available. The concurrent test uses generated speech and monitor geometry. See [Phase 23](docs/phases/phase-23.md) for measurements and scope.

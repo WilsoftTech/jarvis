@@ -16,6 +16,8 @@ The installer is per user. It needs no administrator rights and writes nothing u
 
 ## Getting a release
 
+The [1.1.1 verification build](phases/phase-24.md) is a local test candidate. Keep the original 1.1.0 installer and checksum for rollback. The candidate has no public release or production signing approval.
+
 Releases are published on the [GitHub releases page](https://github.com/WilsoftTech/jarvis/releases) after the operator reviews them. Each release has the installer, `SHA256SUMS.txt` and the public test certificate `jarvis-test-signing.cer`. Current releases are **test releases**: signed with a test certificate that Windows does not trust, and meant for test machines only.
 
 Before running a downloaded installer, check that the signer is the JARVIS test certificate recorded in this repository:
