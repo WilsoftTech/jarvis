@@ -84,8 +84,10 @@ class NotStopped(ReleaseError):
 
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
-    with open(path, "rb") as stream:
-        for chunk in iter(lambda: stream.read(1 << 20), b""):
+    # Most packaged modules are small. Avoid a large allocation for every
+    # read, including the final EOF probe. Raw reads can be short.
+    with open(path, "rb", buffering=0) as stream:
+        while chunk := stream.read(64 * 1024):
             digest.update(chunk)
     return digest.hexdigest()
 
@@ -97,19 +99,19 @@ def _is_link(entry: os.DirEntry) -> bool:
 def _walk(install: Path) -> Iterator[tuple[str, Path | None]]:
     """Yield (relative name, path) for regular files, and (name, None) for anything else."""
     for root in ROOTS:
-        pending = [install / root]
+        pending = [(install / root, root)]
         while pending:
-            folder = pending.pop()
+            folder, prefix = pending.pop()
             try:
                 entries = sorted(os.scandir(folder), key=lambda e: e.name)
             except FileNotFoundError:
                 continue
             for entry in entries:
-                name = PurePosixPath(*Path(entry.path).relative_to(install).parts).as_posix()
+                name = f"{prefix}/{entry.name}"
                 if _is_link(entry):
                     yield name, None
                 elif entry.is_dir(follow_symlinks=False):
-                    pending.append(Path(entry.path))
+                    pending.append((Path(entry.path), name))
                 elif stat.S_ISREG(entry.stat(follow_symlinks=False).st_mode):
                     yield name, Path(entry.path)
                 else:
@@ -206,18 +208,22 @@ def verify(install: Path) -> Verification:
             seen.add(name)
             yield name, path
 
-    def mismatch(item: tuple[str, Path]) -> str | None:
-        name, path = item
-        try:
-            return None if sha256(path) == expected[name] else name
-        except OSError:
-            return name
+    def mismatches(group: tuple[tuple[str, Path], ...]) -> list[str]:
+        failures = []
+        for name, path in group:
+            try:
+                if sha256(path) != expected[name]:
+                    failures.append(name)
+            except OSError:
+                failures.append(name)
+        return failures
 
     # Bound open files and queued work. map preserves traversal order even
     # when a later file finishes first. Only this thread updates the report.
     with ThreadPoolExecutor(max_workers=4) as readers:
         for batch in batched(eligible(), 128):
-            changed.extend(name for name in readers.map(mismatch, batch) if name is not None)
+            for failures in readers.map(mismatches, batched(batch, 8)):
+                changed.extend(failures)
     missing = sorted(set(expected) - seen)
     result = Verification(
         manifest["version"], len(expected), tuple(missing), tuple(changed), tuple(unexpected)

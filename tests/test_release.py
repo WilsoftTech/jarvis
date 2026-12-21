@@ -1,5 +1,6 @@
 """Phase 15: installed layout, release integrity, versioned data, backups and data rollback."""
 
+import hashlib
 import json
 import re
 import sqlite3
@@ -107,6 +108,14 @@ def test_verify_reports_missing_changed_and_unexpected_files(tmp_path, capsys):
     assert result.unexpected == ("app/apps/extra.py",)
     assert release.main(["verify"], install=install) == release.EXIT_FAILED
     assert "Reinstall" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("size", [0, 1, 65535, 65536, 65537, 262145])
+def test_release_digest_includes_partial_and_exact_blocks(tmp_path, size):
+    content = (bytes(range(256)) * (size // 256 + 1))[:size]
+    path = tmp_path / "payload"
+    path.write_bytes(content)
+    assert release.sha256(path) == hashlib.sha256(content).hexdigest()
 
 
 def test_verify_reads_every_batch_and_reports_io_errors_in_order(tmp_path, monkeypatch):
