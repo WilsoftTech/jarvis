@@ -19,6 +19,12 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 27 - Check Windows packaging offline
+
+Run `./scripts/ci.ps1 -Check Signing` with the [prepared Windows toolchain](docs/phases/phase-27.md)
+to exercise all eight Tauri and NSIS signing callbacks on a disposable
+unsigned build. This check uses no signing key and installs nothing.
+
 ## Phase 26 - Windows signing workflow
 
 Use the [offline signing plan](docs/phases/phase-26.md) to check production

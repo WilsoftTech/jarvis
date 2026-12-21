@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from scripts import build_release as build
+from scripts import check_signing
 from scripts import release_signing as signing
 
 PIN = "A1" * 20
@@ -63,6 +64,8 @@ def test_signtool_warning_or_error_fails_privately(monkeypatch, code):
 
 
 def test_callback_checks_temporary_uninstaller(policy, calls, monkeypatch, tmp_path):
+    tmp_path = tmp_path / build.VERSION
+    tmp_path.mkdir()
     monkeypatch.setenv("CARGO_TARGET_DIR", str(tmp_path))
     scratch = tmp_path / "nsis-temp"
     scratch.mkdir()
@@ -89,7 +92,7 @@ def test_callback_checks_temporary_uninstaller(policy, calls, monkeypatch, tmp_p
 
 
 def test_callback_refuses_unrelated_files_and_failed_verification(policy, monkeypatch, tmp_path):
-    target = tmp_path / "target"
+    target = tmp_path / build.VERSION
     scratch = target / "nsis-temp"
     scratch.mkdir(parents=True)
     monkeypatch.setenv("CARGO_TARGET_DIR", str(target))
@@ -105,6 +108,8 @@ def test_callback_refuses_unrelated_files_and_failed_verification(policy, monkey
     args = policy.callback()["args"][3:-1]
     for path in [
         tmp_path / "other.exe",
+        target / "other.exe",
+        target / "System.dll",
         target / "nst123.tmp",
         scratch / "other.tmp",
         scratch / "nst123.tmp",
@@ -186,12 +191,12 @@ def test_all_voice_libraries_signed_and_verified(policy, tmp_path, calls):
     assert [cmd[-1] for cmd in calls[::2]] == [cmd[-1] for cmd in calls[1::2]]
 
 
-@pytest.mark.parametrize("marker", [True, False])
+@pytest.mark.parametrize("missing", [None, "uninstaller", "installer", *signing.PLUGINS])
 def test_bundle_requires_verified_uninstaller_and_rechecks_output(
-    policy, calls, tmp_path, monkeypatch, marker
+    policy, calls, tmp_path, monkeypatch, missing
 ):
     stage = tmp_path / "stage"
-    target = tmp_path / "target"
+    target = tmp_path / build.VERSION
     folder = target / "release" / "bundle" / "nsis"
     folder.mkdir(parents=True)
     stage.mkdir()
@@ -209,16 +214,55 @@ def test_bundle_requires_verified_uninstaller_and_rechecks_output(
             cfg = json.loads(Path(command[-1]).read_text())
             assert cfg["bundle"]["windows"]["signCommand"] == policy.callback()
             assert Path(env["TEMP"]) == target / "nsis-temp"
-            if marker:
-                (target / "uninstaller.verified").touch()
+            for role in (*signing.PLUGINS, "uninstaller", "installer"):
+                if role != missing:
+                    (target / f"{role}.verified").touch()
 
     monkeypatch.setattr(build, "run", fake)
     args = (stage, build.VERSION, PIN, {"CARGO_TARGET_DIR": str(target)}, policy)
-    if marker:
+    if missing is None:
         assert build.bundle(*args) == installer
         assert calls[-2:] == [policy.verify_args(exe), policy.verify_args(installer)]
     else:
-        with pytest.raises(build.BuildError, match="uninstaller"):
+        with pytest.raises(signing.SigningError, match=missing):
             build.bundle(*args)
     assert not alias.samefile(exe)
     assert not (stage.parent / "stage-tauri.json").exists()
+
+
+def test_exact_callback_routes_and_duplicates(tmp_path, monkeypatch, policy, calls):
+    target = tmp_path / build.VERSION
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(target))
+    args = policy.callback()["args"][3:-1]
+    for relative in [
+        "release/jarvis-desktop.exe",
+        f"release/bundle/nsis/JARVIS_{build.VERSION}_x64-setup.exe",
+        *[signing.PLUGIN_DIR / plugin for plugin in signing.PLUGINS],
+        "nsis-temp/nst111.tmp",
+    ]:
+        path = target / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"MZ")
+        assert signing.main([*args, str(path)]) == 0
+        assert signing.main([*args, str(path)]) == 1
+    signing.require_callbacks(target)
+    assert len(calls) == 8 * 3
+
+
+def test_recorder_isolated_from_real_signing(tmp_path, monkeypatch):
+    target = tmp_path / build.VERSION
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(target))
+    monkeypatch.setenv("SystemRoot", "Windows")
+    path = target / "release/bundle/nsis/JARVIS_0.0.0_x64-setup.exe"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"MZ")
+    args = ["--sign-bundle-file", "unused.exe", check_signing.PIN, check_signing.URL]
+    assert check_signing.record([*args, str(path)]) == 1
+    installer = path.rename(path.with_name(f"JARVIS_{build.VERSION}_x64-setup.exe"))
+    assert check_signing.record([*args, str(installer)]) == 0
+    assert check_signing.record([args[0], "signtool.exe", *args[2:], str(installer)]) == 2
+
+
+def test_missing_nsis_cache_stops_before_bundling(tmp_path):
+    with pytest.raises(signing.SigningError, match="cached NSIS"):
+        check_signing.check_cache(tmp_path)

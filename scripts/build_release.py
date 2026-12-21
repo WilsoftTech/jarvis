@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT))
 
 from apps.backend import release
 from apps.backend.version import VERSION
-from scripts.release_signing import ProductionSigner, SigningError, checked
+from scripts.release_signing import ProductionSigner, SigningError, checked, require_callbacks
 
 DESKTOP = ROOT / "apps" / "desktop"
 TAURI = DESKTOP / "src-tauri"
@@ -262,8 +262,7 @@ def bundle(
     if not installer.is_file():
         raise BuildError("The installer was not produced")
     if production:
-        if not (target / "uninstaller.verified").is_file():
-            raise BuildError("Missing NSIS uninstaller verification")
+        require_callbacks(target)
         checked(production.verify_args(exe))
         checked(production.verify_args(installer))
     return installer

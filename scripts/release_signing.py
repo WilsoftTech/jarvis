@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 TEST_CERT = "08F21E118597DC285E7179944E442ED879476C1F"
+PLUGINS = ("NSISdl.dll", "StartMenu.dll", "System.dll", "nsDialogs.dll", "nsis_tauri_utils.dll")
+PLUGIN_DIR = Path("release/nsis/x64/Plugins/x86-unicode")
 
 
 class SigningError(Exception):
@@ -111,6 +113,33 @@ class ProductionSigner:
         }
 
 
+def bundle_role(target: Path, path: Path) -> str:
+    """The builder allocates a new Cargo target named after the release version."""
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", target.name) or path.is_symlink():
+        raise SigningError("Unexpected bundle target")
+    resolved = path.resolve(strict=True)
+    if resolved == target / "release/jarvis-desktop.exe":
+        return "desktop"
+    if resolved == target / "release/bundle/nsis" / f"JARVIS_{target.name}_x64-setup.exe":
+        return "installer"
+    for plugin in PLUGINS:
+        if resolved == target / PLUGIN_DIR / plugin:
+            return plugin
+    if resolved.parent == target / "nsis-temp" and re.fullmatch(
+        r"nst[0-9a-f]{1,8}\.tmp", resolved.name, re.IGNORECASE
+    ):
+        return "uninstaller"
+    raise SigningError("Unexpected bundle file")
+
+
+def require_callbacks(target: Path) -> None:
+    # The desktop is signed directly before bundling. Tauri may skip signed files.
+    for role in (*PLUGINS, "uninstaller", "installer"):
+        marker = target / f"{role}.verified"
+        if marker.is_symlink() or not marker.is_file():
+            raise SigningError(f"Missing NSIS {role} verification")
+
+
 def main(args: list[str]) -> int:
     if len(args) != 5 or args[0] != "--sign-bundle-file":
         return 2
@@ -118,19 +147,13 @@ def main(args: list[str]) -> int:
         signer = ProductionSigner(Path(args[1]), args[2], args[3])
         target = Path(os.environ["CARGO_TARGET_DIR"]).resolve(strict=True)
         path = Path(args[4])
-        resolved = path.resolve(strict=True)
-        if not resolved.is_relative_to(target):
-            raise SigningError("Unexpected bundle file")
-        uninstaller = resolved.suffix.lower() == ".tmp"
-        if uninstaller and (
-            resolved.parent != target / "nsis-temp"
-            or not re.fullmatch(r"nst[0-9a-f]{1,8}\.tmp", resolved.name, re.IGNORECASE)
-        ):
-            raise SigningError("Unexpected temporary file")
+        role = bundle_role(target, path)
+        marker = target / f"{role}.verified"
+        if marker.exists() or marker.is_symlink():
+            raise SigningError("Duplicate bundle callback")
         signer.check_certificate()
-        signer.sign(path, uninstaller=uninstaller)
-        if uninstaller:
-            (target / "uninstaller.verified").touch(exist_ok=False)
+        signer.sign(path, uninstaller=role == "uninstaller")
+        marker.touch(exist_ok=False)
     except (SigningError, OSError, KeyError, subprocess.TimeoutExpired):
         print("Bundle signing failed", file=sys.stderr)
         return 1

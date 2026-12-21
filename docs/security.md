@@ -9,8 +9,9 @@ Keep keys in the Windows certificate provider. Never put secrets in the
 timestamp URL, build arguments, logs or source tree.
 
 Use a trusted, isolated build account, checkout, SDK, dependency cache and
-output tree. The callback accepts executable files under the build target
-and restricts temporary uninstallers to its private NSIS directory. These
+output tree. The callback accepts only the desktop, versioned installer,
+five named plug-ins in the expected directory and an NSIS temporary
+uninstaller in the private scratch directory. These
 checks assume no concurrent writer. Local trust can include private roots.
 Validate the publisher and timestamp independently on clean Windows before
 considering distribution. See [ADR 028](decisions/ADR-028.md).

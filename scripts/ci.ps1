@@ -1,5 +1,5 @@
 # Run with a prepared local toolchain. The default never installs dependencies or JARVIS.
-param([ValidateSet('All', 'Python', 'Desktop', 'Installer')][string]$Check = 'All')
+param([ValidateSet('All', 'Python', 'Desktop', 'Installer', 'Signing')][string]$Check = 'All')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 
@@ -41,6 +41,9 @@ try {
     }
     if ($Check -eq 'Installer') {
         Invoke-Checked $uv ($run + @('python', '-B', '-m', 'scripts.ci_installer'))
+    }
+    if ($Check -eq 'Signing') {
+        Invoke-Checked $uv ($run + @('python', '-B', '-m', 'scripts.check_signing'))
     }
 } finally {
     $env:Path, $env:CARGO_HOME, $env:RUSTUP_HOME, $env:CARGO_TARGET_DIR = $before

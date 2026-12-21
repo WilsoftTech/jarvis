@@ -57,6 +57,14 @@ The [Windows assistant](docs/phases/phase-08.md) embeds a React and TypeScript i
 
 The [assistant](docs/phases/phase-16.md) opens the microphone for one operator-started turn. The Rust host starts a private voice worker that reuses the Phase 07 speech adapter. Fixed commands are answered locally. Dictated questions only fill the question box and keep the Phase 08 review. Speech never approves. Mute, dismissal and the emergency stop close the device. [ADR 018](docs/decisions/ADR-018.md) records the boundary.
 
+## Phase 27 signing callback coverage
+
+The Windows builder checks each NSIS plug-in, the temporary uninstaller
+and the versioned installer separately. The desktop has its own verification
+before and after packaging. The [offline probe](docs/phases/phase-27.md)
+uses the same path checks and records commands in an isolated process.
+[ADR 029](docs/decisions/ADR-029.md) explains the different desktop checks.
+
 ## Phase 26 Windows signing
 
 The release builder separates offline planning, test packaging and production

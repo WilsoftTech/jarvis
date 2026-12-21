@@ -4,6 +4,10 @@ This guide is for the person installing, upgrading, rolling back or removing JAR
 
 ## Release signing
 
+After preparing the unsigned CI build, run the [Phase 27 packaging check](phases/phase-27.md)
+before using an updated Tauri or NSIS toolchain. Investigate changes to the
+expected files before authorizing any key use.
+
 The [Phase 26 offline check](phases/phase-26.md) requires the Windows SDK
 signing tools and produces no installer. Test builds remain under
 `build/release/`. Reserve `build/production/` for separately authorized
