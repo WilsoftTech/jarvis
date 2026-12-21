@@ -6,10 +6,12 @@ param(
     [Parameter(Mandatory)] [string]$Results,
     [string]$From = '1.0.0',
     [string]$To = '1.1.0',
-    [switch]$KeepOpen
+    [switch]$KeepOpen,
+    [switch]$ReviewCandidate
 )
 $ErrorActionPreference = 'Stop'
 $checks = [System.Collections.Generic.List[object]]::new()
+$artifacts = @{}
 $install = Join-Path $env:LOCALAPPDATA 'JARVIS'
 $home_ = Join-Path $env:LOCALAPPDATA 'com.wilsoftlabs.jarvis'
 $data = Join-Path $home_ 'data'
@@ -143,6 +145,9 @@ try {
     # Trust the test certificate only inside this sandbox
     $cer = Join-Path $Release 'jarvis-test-signing.cer'
     $script:thumbprint = (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $cer).Thumbprint
+    if ($ReviewCandidate -and $script:thumbprint -ne '08F21E118597DC285E7179944E442ED879476C1F') {
+        throw 'Unexpected test certificate'
+    }
     $imported = @{}
     foreach ($store in 'Root', 'TrustedPublisher') {
         try {
@@ -162,6 +167,11 @@ try {
         $sig = Test-Signature $setup
         $sum = (Get-Content (Join-Path $Release "$v\SHA256SUMS.txt")).Split(' ')[0]
         $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+        $artifacts[$v] = @{
+            installer = $hash
+            manifest = (Get-FileHash (Join-Path $Release "$v\release.json")).Hash.ToLowerInvariant()
+            signature = $sig[1]
+        }
         Add-Check "installer $v signed by the release certificate and checksum matches" ($sig[0] -and $sum -eq $hash) $sig[1]
         if (-not $sig[0] -or $sum -ne $hash) { throw 'Refusing an unverified installer' }
     }
@@ -259,7 +269,10 @@ try {
     Add-Check 'lifecycle completed without an unexpected error' $false $_.Exception.Message
 } finally {
     $failed = @($checks | Where-Object { -not $_.pass }).Count
-    [pscustomobject]@{ passed = $checks.Count - $failed; failed = $failed; checks = $checks } |
+    [pscustomobject]@{
+        passed = $checks.Count - $failed; failed = $failed; checks = $checks
+        from = $From; to = $To; signer = $script:thumbprint; artifacts = $artifacts
+    } |
         ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $Results 'lifecycle.json') -Encoding utf8
     Stop-Transcript | Out-Null
     New-Item -ItemType File -Force (Join-Path $Results 'done') | Out-Null

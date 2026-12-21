@@ -57,6 +57,10 @@ The [Windows assistant](docs/phases/phase-08.md) embeds a React and TypeScript i
 
 The [assistant](docs/phases/phase-16.md) opens the microphone for one operator-started turn. The Rust host starts a private voice worker that reuses the Phase 07 speech adapter. Fixed commands are answered locally. Dictated questions only fill the question box and keep the Phase 08 review. Speech never approves. Mute, dismissal and the emergency stop close the device. [ADR 018](docs/decisions/ADR-018.md) records the boundary.
 
+## Phase 25 release review
+
+The optional Sandbox review mode checks both installers, both manifests and the public certificate against [the candidate record](docs/releases/1.1.1.json). The guest records the observed hashes and signature results. The host rechecks the files and compares every expected lifecycle result in order before emitting a short summary. [ADR 027](docs/decisions/ADR-027.md) describes the trust boundary.
+
 ## Phase 24 candidate verification
 
 Release verification uses four readers and batches of 128 files. The caller checks manifest membership and collects results in traversal order. No content checks are cached. See [ADR 026](docs/decisions/ADR-026.md).

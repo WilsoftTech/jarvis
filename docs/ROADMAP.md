@@ -1,6 +1,6 @@
 # JARVIS engineering roadmap
 
-**24 phases · 24 implementations complete**
+**25 phases · 25 implementations complete**
 
 Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately.
 
@@ -30,6 +30,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [22 · Voice and runtime reliability](phases/phase-22.md) | 100% complete | Operator confirmed real dictation in the updated panel. Cancellation and simulated device recovery passed. Runtime acceptance, physical device replacement and battery coverage are tracked separately in the phase guide. |
 | [23 · Runtime performance](phases/phase-23.md) | 100% complete | All ten budgets passed on mains with sustained geometry and synthetic command streams and optional NumPy search. Battery, physical device replacement and independent release checks remain open. |
 | [24 · Windows candidate verification](phases/phase-24.md) | 100% complete | All ten runtime budgets and six package budgets passed on battery. The local test-signed 1.1.1 candidate passed 62/62 offline Sandbox checks including upgrade and rollback with 1.1.0. Physical microphone replacement and independent approval remain open. |
+| [25 · Windows release review](phases/phase-25.md) | 100% complete | Compare the 1.1.1 candidate and 1.1.0 rollback files to the recorded checksums and verify each Sandbox check. Independent approval, production signing and physical microphone replacement remain open. |
 
 ## Proposals
 

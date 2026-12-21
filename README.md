@@ -19,6 +19,10 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 25 - Release review
+
+Run `python -B -m scripts.review_release --preflight` to check the local 1.1.1 test candidate and 1.1.0 rollback artifacts against the recorded hashes. See the [review guide](docs/phases/phase-25.md) for the offline lifecycle, checks and outstanding decisions. This command never installs or publishes anything.
+
 ## Phase 24 - Windows candidate verification
 
 The [Phase 24 checks](docs/phases/phase-24.md) cover battery performance and the separate 1.1.1 test installer. The test build uses the existing local certificate and is intended only for disposable machines. The source version remains 1.1.0.

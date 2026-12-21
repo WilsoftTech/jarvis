@@ -104,6 +104,12 @@ Scheduled jobs can only show reminders or count search matches in an approved wo
 
 ## Installed release
 
+Candidate review relies on a trusted checkout and an independently selected
+[candidate record](releases/1.1.1.json). Treat the VM report as local evidence.
+Anyone who can alter that report can fabricate results. Reviewers should run
+the lifecycle themselves on a trusted host. The summary excludes guest logs
+and never grants signing, deployment or publication authority.
+
 The installer is per user and needs no elevation. It downloads nothing, and the bundle skips WebView2 installation. Program files are trusted as installed. `release verify` detects damaged, missing or extra files against the manifest. A local program that can write the install folder can also rewrite the manifest, so verification is not a defence against it. The executable, uninstaller and installer are signed with a self-signed test certificate, thumbprint `08F21E118597DC285E7179944E442ED879476C1F`. Its private key cannot be exported and stays on the development machine. On 19 Dec 2026 the operator approved publishing the test-signed 1.0.0 installer on the project's public GitHub releases page as a test release. Publish a test-signed build only if it passed the fresh-system lifecycle check, only through a draft the operator reviews and publishes, and only with a test-signed warning, its checksum and the public certificate. A release page can be changed by anyone with write access to the repository, so check the signer against the thumbprint recorded here, not against the certificate file beside the installer. Importing the certificate into the trusted roots makes a machine trust anything signed with that key, so do it only on test machines. A publicly trusted certificate is still needed before JARVIS is offered as a supported release. The bundled runtime fixes its module path and ignores Python environment variables.
 
 Data lives in `%LOCALAPPDATA%\com.wilsoftlabs.jarvis`. Backups there hold the same plain-text memory, job and connector data as the live stores, and are never deleted automatically. Deleting data on uninstall removes them. A restore needs the shared stop latched and an interactive confirmation, and saves the replaced data first. Local programs running as the user can read, change or delete all of it.

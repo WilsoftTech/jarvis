@@ -2,8 +2,11 @@
 # Needs Windows Sandbox, which an administrator enables once with
 #   Enable-WindowsOptionalFeature -Online -FeatureName Containers-DisposableClientVM
 # followed by a restart. Build both installers first with scripts/build_release.py.
-param([string]$From = '1.0.0', [string]$To = '1.1.0', [int]$TimeoutMinutes = 30, [switch]$KeepOpen)
+param([string]$From = '1.0.0', [string]$To = '1.1.0', [int]$TimeoutMinutes = 30, [switch]$KeepOpen, [switch]$ReviewCandidate)
 $ErrorActionPreference = 'Stop'
+if ($From -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z' -or $To -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z' -or $From -eq $To) {
+    throw 'Use two distinct numeric release versions.'
+}
 $root = Split-Path -Parent $PSScriptRoot
 $release = Join-Path $root 'build\release'
 $results = Join-Path $release ("results-" + [guid]::NewGuid())
@@ -21,6 +24,11 @@ if (-not (Test-Path (Join-Path $release 'jarvis-test-signing.cer'))) { throw 'Mi
 # refusal through installed workers, and must verify against this exact same manifest.
 $stage = Join-Path $release "stage\$To"
 $manifest = (Get-FileHash (Join-Path $release "$To\release.json")).Hash
+if ($ReviewCandidate) {
+    if ($From -ne '1.1.0' -or $To -ne '1.1.1') { throw 'Review expects 1.1.0 to 1.1.1.' }
+    & (Join-Path $root '.venv\Scripts\python.exe') -B (Join-Path $PSScriptRoot 'review_release.py') --preflight
+    if ($LASTEXITCODE -ne 0) { throw 'Candidate preflight failed.' }
+}
 if ((Get-FileHash (Join-Path $stage 'app\release.json')).Hash -ne $manifest) {
     throw 'Staged release does not match the installer manifest.'
 }
@@ -32,6 +40,7 @@ foreach ($fixture in 'test_hands.py', 'release_probe.py') {
 }
 New-Item -ItemType Directory $results | Out-Null
 $keep = if ($KeepOpen) { ' -KeepOpen' } else { '' }
+if ($ReviewCandidate) { $keep += ' -ReviewCandidate' }
 $command = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\Release\release_lifecycle.ps1 -Release C:\Release -Results C:\Results -From $From -To $To$keep"
 $config = @"
 <Configuration>
@@ -61,3 +70,7 @@ $report = Get-Content (Join-Path $results 'lifecycle.json') -Raw | ConvertFrom-J
 foreach ($c in $report.checks) { '{0}  {1}  {2}' -f $(if ($c.pass) { 'PASS' } else { 'FAIL' }), $c.name, $c.detail }
 "$($report.passed) passed, $($report.failed) failed. Log: $(Join-Path $results 'lifecycle.log')"
 if ($report.failed) { exit 1 }
+if ($ReviewCandidate) {
+    & (Join-Path $root '.venv\Scripts\python.exe') -B (Join-Path $PSScriptRoot 'review_release.py') --results $results
+    if ($LASTEXITCODE -ne 0) { throw 'Candidate evidence failed verification.' }
+}
