@@ -2,6 +2,15 @@
 
 This guide is for the person installing, upgrading, rolling back or removing JARVIS on a Windows PC. See the [Phase 20 release checks](phases/phase-20.md) and [original build prerequisites](phases/phase-15.md).
 
+## Release signing
+
+The [Phase 26 offline check](phases/phase-26.md) requires the Windows SDK
+signing tools and produces no installer. Test builds remain under
+`build/release/`. Reserve `build/production/` for separately authorized
+builds with a reviewed source version, signer and timestamp service.
+Preserve partial outputs for inspection after failure. Use a fresh workspace
+for retries. Never import the development certificate to validate public trust.
+
 ## What gets installed
 
 | Part | Location | Replaced on upgrade and rollback | Removed on uninstall |

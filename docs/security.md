@@ -1,5 +1,20 @@
 # Security boundaries
 
+## Windows production signing
+
+Only the offline plan is authorized for Phase 26 verification. A live build
+requires separate approval for key use and sending digests to the selected
+timestamp service. Windows trust checks can also contact certificate services.
+Keep keys in the Windows certificate provider. Never put secrets in the
+timestamp URL, build arguments, logs or source tree.
+
+Use a trusted, isolated build account, checkout, SDK, dependency cache and
+output tree. The callback accepts executable files under the build target
+and restricts temporary uninstallers to its private NSIS directory. These
+checks assume no concurrent writer. Local trust can include private roots.
+Validate the publisher and timestamp independently on clean Windows before
+considering distribution. See [ADR 028](decisions/ADR-028.md).
+
 ## Phase 01 local storage
 
 The explicit foundation check stores only a singleton ID, public application version and UTC check timestamp in data/foundation.sqlite3. The file is ignored by Git and readable by processes with filesystem access. It is not encrypted. Do not store credentials or conversation data in this table. SQLite writes use bound values. Keep the data directory under operator control.

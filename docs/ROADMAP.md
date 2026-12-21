@@ -31,6 +31,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [23 · Runtime performance](phases/phase-23.md) | 100% complete | All ten budgets passed on mains with sustained geometry and synthetic command streams and optional NumPy search. Battery, physical device replacement and independent release checks remain open. |
 | [24 · Windows candidate verification](phases/phase-24.md) | 100% complete | All ten runtime budgets and six package budgets passed on battery. The local test-signed 1.1.1 candidate passed 62/62 offline Sandbox checks including upgrade and rollback with 1.1.0. Physical microphone replacement and independent approval remain open. |
 | [25 · Windows release review](phases/phase-25.md) | 100% complete | Compare the 1.1.1 candidate and 1.1.0 rollback files to the recorded checksums and verify each Sandbox check. Independent approval, production signing and physical microphone replacement remain open. |
+| [26 · Windows signing workflow](phases/phase-26.md) | 100% complete | Offline argument checks, isolated output and simulated signing through Tauri and NSIS. Live signing, timestamp verification on a clean host and independent review remain open. |
 
 ## Proposals
 

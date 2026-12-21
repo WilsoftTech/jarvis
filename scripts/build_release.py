@@ -4,8 +4,9 @@
 
 Stages program files (backend source, the pinned embeddable Python and the locked runtime
 packages), writes the release manifest, builds the Tauri desktop shell and NSIS installer,
-and signs the executable, uninstaller and installer with the code-signing certificate from
-scripts/release_cert.ps1. Output goes to build/release/<version>/.
+and defaults to test signing under build/release/<version>/.
+--plan-production validates inputs offline. --sign-production requires an explicitly
+selected certificate and timestamp service and writes under build/production/.
 
 --version builds a test release with another version number, for upgrade and rollback
 checks. It changes only the version recorded in the staged files and the installer.
@@ -27,10 +28,12 @@ sys.path.insert(0, str(ROOT))
 
 from apps.backend import release
 from apps.backend.version import VERSION
+from scripts.release_signing import ProductionSigner, SigningError, checked
 
 DESKTOP = ROOT / "apps" / "desktop"
 TAURI = DESKTOP / "src-tauri"
 OUTPUT = ROOT / "build" / "release"
+PRODUCTION = ROOT / "build" / "production"
 PYTHON_VERSION = "3.14.11"
 EMBED = ROOT / ".tools" / "python-embed" / f"python-{PYTHON_VERSION}-embed-amd64.zip"
 # SHA-256 of the python.org download, recorded when it was approved on 19 Dec 2026.
@@ -146,13 +149,19 @@ def stage_runtime(stage: Path, env: dict) -> None:
     requirements.unlink()
 
 
-def sign_voice_libraries(stage: Path, thumbprint: str) -> None:
+def sign_voice_libraries(
+    stage: Path, thumbprint: str, production: ProductionSigner | None = None
+) -> None:
     """Sign private copies before hashing. Tauri otherwise signs DLLs during bundling."""
     packages = stage / "runtime" / "Lib" / "site-packages"
     patterns = ("ggml-*.dll", "whisper-*.dll", "numpy.libs/libscipy_openblas*.dll")
     libraries = [path for pattern in patterns for path in packages.glob(pattern)]
     if len(libraries) != 5 or any(path.stat().st_nlink != 1 for path in libraries):
         raise BuildError("Expected five private native voice libraries")
+    if production:
+        for library in libraries:
+            production.sign(library)
+        return
     run(
         [
             str(signtool()),
@@ -197,7 +206,13 @@ def finalize_payload(stage: Path, version: str, env: dict) -> None:
     print(f"Staged {len(manifest['files'])} program files for {version}.")
 
 
-def bundle(stage: Path, version: str, thumbprint: str, env: dict) -> Path:
+def bundle(
+    stage: Path,
+    version: str,
+    thumbprint: str,
+    env: dict,
+    production: ProductionSigner | None = None,
+) -> Path:
     run(["npm.cmd", "run", "build"], cwd=DESKTOP, env=env)
     relative = os.path.relpath(stage, TAURI).replace("\\", "/")
     dynamic = {
@@ -205,7 +220,9 @@ def bundle(stage: Path, version: str, thumbprint: str, env: dict) -> Path:
         "bundle": {
             "resources": {f"{relative}/app/": "app/", f"{relative}/runtime/": "runtime/"},
             "windows": {
-                "signCommand": {
+                "signCommand": production.callback()
+                if production
+                else {
                     "cmd": str(signtool()),
                     "args": ["sign", "/sha1", thumbprint, "/fd", "SHA256", "/q", "%1"],
                 }
@@ -216,56 +233,115 @@ def bundle(stage: Path, version: str, thumbprint: str, env: dict) -> Path:
     config.write_text(json.dumps(dynamic), encoding="utf-8")
     configs = ["--config", "src-tauri/tauri.release.conf.json", "--config", str(config)]
     tauri = ["npx.cmd", "--no-install", "tauri"]
+    target = Path(env["CARGO_TARGET_DIR"]) if production else TAURI / "target"
     try:
         # The bundler signs the installer and uninstaller. The executable it packs is the
         # compiled file itself, so sign that between compiling and bundling.
         run([*tauri, "build", "--no-bundle", "--ci", *configs], cwd=DESKTOP, env=env)
-        exe = TAURI / "target" / "release" / "jarvis-desktop.exe"
-        run([str(signtool()), "sign", "/sha1", thumbprint, "/fd", "SHA256", "/q", str(exe)])
+        exe = target / "release" / "jarvis-desktop.exe"
+        if production:
+            # Cargo can hardlink its output to a file in deps. Sign a private copy.
+            if not exe.is_symlink() and exe.stat().st_nlink > 1:
+                private = exe.with_suffix(".private")
+                with exe.open("rb") as source, private.open("xb") as dest:
+                    shutil.copyfileobj(source, dest)
+                private.replace(exe)
+            production.sign(exe)
+        else:
+            run([str(signtool()), "sign", "/sha1", thumbprint, "/fd", "SHA256", "/q", str(exe)])
         if signer(exe) != thumbprint:
             raise BuildError("The desktop executable is not signed with the release certificate")
+        if production:
+            scratch = target / "nsis-temp"
+            scratch.mkdir()
+            env = dict(env, TMP=str(scratch), TEMP=str(scratch))
         run([*tauri, "bundle", "--bundles", "nsis", "--ci", *configs], cwd=DESKTOP, env=env)
     finally:
         config.unlink(missing_ok=True)
-    installer = TAURI / "target" / "release" / "bundle" / "nsis" / f"JARVIS_{version}_x64-setup.exe"
+    installer = target / "release" / "bundle" / "nsis" / f"JARVIS_{version}_x64-setup.exe"
     if not installer.is_file():
         raise BuildError("The installer was not produced")
+    if production:
+        if not (target / "uninstaller.verified").is_file():
+            raise BuildError("Missing NSIS uninstaller verification")
+        checked(production.verify_args(exe))
+        checked(production.verify_args(installer))
     return installer
 
 
 def signer(path: Path) -> str:
-    script = f"(Get-AuthenticodeSignature -LiteralPath '{path}').SignerCertificate.Thumbprint"
+    literal = str(path).replace("'", "''")
+    script = f"(Get-AuthenticodeSignature -LiteralPath '{literal}').SignerCertificate.Thumbprint"
     return run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script]).strip()
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
     parser.add_argument("--version", default=VERSION)
     parser.add_argument("--thumbprint")
     parser.add_argument("--allow-dirty", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--plan-production", action="store_true", help="Offline argument check only")
+    modes.add_argument(
+        "--sign-production", action="store_true", help="Use the selected key and timestamp service"
+    )
+    parser.add_argument("--timestamp-url")
     options = parser.parse_args(arguments)
     if not re.fullmatch(r"\d+\.\d+\.\d+", options.version):
         parser.error("--version needs three numeric components")
     try:
         if os.name != "nt":
             raise BuildError("Release builds need Windows")
+        production = None
+        output = OUTPUT
+        if options.plan_production or options.sign_production:
+            if options.allow_dirty or options.version != VERSION:
+                raise BuildError("Production requires the source version and a clean checkout")
+            if not options.thumbprint or not options.timestamp_url:
+                raise BuildError("Production requires --thumbprint and --timestamp-url")
+            thumbprint = options.thumbprint.upper()
+            production = ProductionSigner(signtool(), thumbprint, options.timestamp_url)
+            if options.plan_production:
+                print("Offline plan only. No key, trust, timestamp or signing checks performed.")
+                print(
+                    f"JARVIS {VERSION}: five native libraries, desktop, NSIS plugins, installer and uninstaller"
+                )
+                print(
+                    "SHA256 signatures and RFC 3161 timestamps. Verify every signature and reject warnings."
+                )
+                return 0
+            output = PRODUCTION
+            if (output / VERSION).exists():
+                raise BuildError("Production output already exists")
+            if run(["git", "status", "--porcelain"]).strip():
+                raise BuildError("Production requires a clean checkout")
+        else:
+            if options.timestamp_url is not None:
+                raise BuildError("Select a production mode to use --timestamp-url")
+            thumbprint = certificate(options.thumbprint)
         env = tool_env()
-        thumbprint = certificate(options.thumbprint)
         files = source_files(options.allow_dirty)
-        stage = OUTPUT / "stage" / options.version
-        shutil.rmtree(stage, ignore_errors=True)
+        stage = output / "stage" / options.version
+        if production:
+            env["CARGO_TARGET_DIR"] = str(output / "target" / VERSION)
+            if stage.exists() or Path(env["CARGO_TARGET_DIR"]).exists():
+                raise BuildError("Production staging or target folder already exists")
+            production.check_certificate()
+        else:
+            shutil.rmtree(stage, ignore_errors=True)
         stage.mkdir(parents=True)
         stage_app(stage, files, options.version)
         stage_runtime(stage, env)
-        sign_voice_libraries(stage, thumbprint)
+        sign_voice_libraries(stage, thumbprint, production)
         finalize_payload(stage, options.version, env)
-        installer = bundle(stage, options.version, thumbprint, env)
+        installer = bundle(stage, options.version, thumbprint, env, production)
         if not release.verify(stage).ok:
             raise BuildError("Program files changed during bundling")
         if signer(installer) != thumbprint:
             raise BuildError("The installer is not signed with the release certificate")
-        out = OUTPUT / options.version
-        shutil.rmtree(out, ignore_errors=True)
+        out = output / options.version
+        if not production:
+            shutil.rmtree(out, ignore_errors=True)
         out.mkdir(parents=True)
         shutil.copy2(installer, out / installer.name)
         shutil.copy2(stage / "app" / release.RELEASE_MANIFEST, out / "release.json")
@@ -274,7 +350,10 @@ def main(arguments: list[str] | None = None) -> int:
         print(f"Signed installer: {out / installer.name}")
         print(f"SHA-256 {digest}")
         return 0
-    except (BuildError, release.ReleaseError) as exc:
+    except (OSError, subprocess.TimeoutExpired):
+        print("Release build failed: file or signing tool unavailable", file=sys.stderr)
+        return 1
+    except (BuildError, release.ReleaseError, SigningError) as exc:
         print(f"Release build failed: {exc}", file=sys.stderr)
         return 1
 
