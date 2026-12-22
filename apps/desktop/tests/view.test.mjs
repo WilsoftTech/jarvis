@@ -1,8 +1,26 @@
 // Offline tests for the view's pure logic. Run with `npm test` (Node strips the TypeScript types).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { choose, dictate, emptyDraft } from "../src/app/draft.ts";
 import { CORE_STATES, deriveCore, settle, SUCCESS_MS, coreLabel } from "../src/app/coreState.ts";
 import { DEFAULT_SETTINGS, PROFILES, SETTLE_MS, greeting, lowerQuality, parseSettings } from "../src/app/settings.ts";
+
+test("dictation fills an empty box and leaves identical text alone", () => {
+  const first = dictate(emptyDraft, "First question?");
+  assert.deepEqual(first, { text: "First question?", pending: null });
+  assert.equal(dictate(first, first.text), first);
+  assert.equal(dictate(first, " "), first);
+});
+
+test("a second dictation cannot overwrite a draft or a pending choice", () => {
+  const original = { text: "  My draft  ", pending: null };
+  const held = dictate(original, "Another question");
+  assert.deepEqual(held, { text: original.text, pending: "Another question" });
+  assert.equal(dictate(held, "Late result"), held);
+  assert.deepEqual(choose({ ...held, text: "New edit" }, false), { text: "New edit", pending: null });
+  assert.deepEqual(choose(held, true), { text: "Another question", pending: null });
+  assert.deepEqual(choose(emptyDraft, true), emptyDraft);
+});
 
 const base = {
   connected: true, phase: "ready", stage: "off", taskStage: "off",

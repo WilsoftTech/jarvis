@@ -9,6 +9,7 @@ import { SettingsSheet } from "../ui/SettingsSheet.tsx";
 import { Startup, type Check } from "../ui/Startup.tsx";
 import { TaskCenter } from "../ui/TaskCenter.tsx";
 import { coreLabel, deriveCore } from "./coreState.ts";
+import { choose, dictate, emptyDraft } from "./draft.ts";
 import { useHost, useSettings, useSettledCore, useSystemReducedMotion } from "./hooks.ts";
 import { greeting, lowerQuality, type Quality } from "./settings.ts";
 import { guide, labels, mic, MODEL, voiceCue } from "./text.ts";
@@ -17,7 +18,12 @@ const fade = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, exi
   transition: { duration: 0.22, ease: [0.2, 0.8, 0.2, 1] } } as const;
 
 export function App() {
-  const [draft, setDraft] = useState("");
+  const [{ text: draft, pending }, setDraft] = useState(emptyDraft);
+  const editor = useRef<HTMLInputElement>(null);
+  function resolveDraft(useVoice: boolean) {
+    setDraft(current => choose(current, useVoice));
+    editor.current?.focus();
+  }
   const [error, setError] = useState("");
   const [waiting, setWaiting] = useState(false);
   const [armed, setArmed] = useState<number | null>(null);
@@ -32,10 +38,10 @@ export function App() {
   const settingsButton = useRef<HTMLButtonElement>(null);
 
   const [host] = useHost({
-    dictated: text => setDraft(text),
-    stopped: () => setDraft(""),
+    dictated: text => { setStep(null); setDraft(current => dictate(current, text)); },
+    stopped: () => setDraft(emptyDraft),
     failed: () => setError("Desktop connection unavailable."),
-    hid: () => { setStep(null); setDraft(""); setError(""); setSettingsOpen(false); },
+    hid: () => { setStep(null); setDraft(emptyDraft); setError(""); setSettingsOpen(false); },
   });
   const { snapshot: [phase, id, text], hearing, task, connected, polled, hidden } = host;
   const [stage, , heardKind, heardText, speakReplies] = hearing;
@@ -60,7 +66,7 @@ export function App() {
       if (e.key !== "Escape") return;
       if (settingsOpen) { setSettingsOpen(false); settingsButton.current?.focus(); }
       else if (step !== null) setStep(null);
-      else { setDraft(""); void invoke("dismiss"); }
+      else { setDraft(emptyDraft); void invoke("dismiss"); }
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -89,7 +95,7 @@ export function App() {
       if (result === false) setError(command === "act"
         ? "JARVIS cannot start a task now. Use one line of up to 512 bytes."
         : command === "step" ? "That step is no longer waiting for you." : "Use one line of up to 1,024 UTF-8 bytes.");
-      else setDraft("");
+      else setDraft(emptyDraft);
     } catch { setError("Request failed. Check the desktop connection."); }
     finally { setWaiting(false); }
   }
@@ -102,10 +108,12 @@ export function App() {
 
   const canAsk = (phase === "ready" || phase === "answer" || phase === "failed") && !tasking;
   const live = stage !== "off";
+  const choosing = canAsk && pending !== null;
+  const canSend = connected && !waiting && (!live || stage === "speaking") && !choosing && !!draft.trim();
   const cue = connected && canAsk ? voiceCue[stage] : undefined;
   const micOn = stage === "opening" || stage === "wake" || stage === "listening";
   const graphics = graphicsSupport();
-  const compact = !!tip || tasking || !!text || phase === "review";
+  const compact = choosing || !!tip || tasking || !!text || phase === "review";
   const view = tip ? "tour" : tasking ? "task" : "home";
 
   const checks: Check[] = useMemo(() => [
@@ -125,7 +133,7 @@ export function App() {
   <main data-guide={tip?.anchor} data-core={coreState} data-reduced={reduced}>
     <header onMouseDown={e => { if (e.button === 0 && !(e.target as Element).closest("button")) void invoke("drag"); }}>
       <strong>JARVIS</strong><span>WILSOFT LABS</span>
-      {phase === "ready" && !tasking && <button className="guideToggle" aria-pressed={!!tip}
+      {phase === "ready" && !tasking && !choosing && <button className="guideToggle" aria-pressed={!!tip}
         onClick={() => setStep(tip ? null : 0)}>{tip ? "End guide" : "Guide"}</button>}
       <button ref={settingsButton} className="iconButton settingsButton" title="Settings" aria-label="Settings"
         aria-expanded={settingsOpen} onClick={() => setSettingsOpen(o => !o)}>
@@ -141,7 +149,11 @@ export function App() {
         <span className="model">Local · {MODEL}</span>
       </div>
       <AnimatePresence mode="popLayout" initial={false}>
-        {cue ? <div key="voice" className="home" aria-live="polite" aria-atomic="true">
+        {choosing ? <div key="dictation" className="home" aria-live="polite" aria-atomic="true">
+          <h1>Replace your draft?</h1>
+          <p>Choosing a draft only updates the text box.</p>
+          <article tabIndex={0} aria-label="Dictated text">{pending}</article>
+        </div> : cue ? <div key="voice" className="home" aria-live="polite" aria-atomic="true">
           <h1>{cue[0]}</h1><p>{cue[1]}</p>
         </div> : view === "tour" && tip && step !== null ? <motion.div key="tour" className="tour" aria-live="polite" {...fade}>
           <div className="tag">QUICK GUIDE · {step + 1} / {guide.length}</div>
@@ -173,13 +185,17 @@ export function App() {
     </AnimatePresence>
     {!live && (heardKind === "reply" || heardKind === "notice") &&
       <div aria-live="polite" className="heard">{heardKind === "reply" ? "JARVIS said: " : ""}{heardText}</div>}
-    {canAsk && <form onSubmit={e => { e.preventDefault(); if (!waiting && draft.trim()) void act("propose", { question: draft }); }}>
-      <input aria-label="Ask JARVIS" placeholder="Ask JARVIS…" spellCheck={false} autoComplete="off" maxLength={1024}
-        value={draft} onChange={e => setDraft(e.target.value)}/>
-      <button className="primary" disabled={waiting || !draft.trim()}>Review ↗</button>
-      <button type="button" className="doIt" title="Plan steps in registered apps" disabled={waiting || !draft.trim()}
+    {canAsk && <form onSubmit={e => { e.preventDefault(); if (canSend) void act("propose", { question: draft }); }}>
+      <input ref={editor} aria-label="Ask JARVIS" placeholder="Ask JARVIS…" spellCheck={false} autoComplete="off" maxLength={1024}
+        value={draft} onChange={e => { const text = e.target.value; setDraft(current => ({ ...current, text })); }}/>
+      <button className="primary" disabled={!canSend}>Review ↗</button>
+      <button type="button" className="doIt" title="Plan steps in registered apps" disabled={!canSend}
         onClick={() => void act("act", { request: draft })}>Do</button>
     </form>}
+    {choosing && <div className="actions" role="group" aria-label="Choose draft">
+      <button onClick={() => resolveDraft(false)}>Keep draft</button>
+      <button onClick={() => resolveDraft(true)}>Use dictation</button>
+    </div>}
     {reviewing > 0 && <div className="actions">
       <button disabled={waiting} onClick={() => act("step", { index: reviewing, approve: false })}>Stop task</button>
       <button className="primary approve" data-armed={stepArmed === reviewing} disabled={waiting || stepArmed !== reviewing}
@@ -187,7 +203,7 @@ export function App() {
     </div>}
     {tasking && !reviewing && taskStage !== "off" && <button className="wide" onClick={() => void invoke("end_task")}>Stop task</button>}
     {tasking && taskStage === "off" && <button className="primary wide" onClick={() => void invoke("end_task")}>Done</button>}
-    {canAsk && <label className="speakToggle"><input type="checkbox" checked={speakReplies}
+    {canAsk && !choosing && <label className="speakToggle"><input type="checkbox" checked={speakReplies}
       onChange={e => void invoke("speak_replies", { on: e.target.checked })}/> Speak replies aloud</label>}
     {phase === "review" && <div className="actions">
       <button disabled={waiting} onClick={() => act("decide", { id, approve: false })}>Deny</button>
@@ -198,7 +214,7 @@ export function App() {
     <footer>
       <div className="voice">
         {live ? <button className="mic live" disabled={stage === "closing"} onClick={() => void invoke("mute")}>■ Mute</button>
-          : <button className="mic" disabled={!canAsk} onClick={() => void talk()}>🎙 Talk</button>}
+          : <button className="mic" disabled={!canAsk || choosing || waiting || !connected} onClick={() => void talk()}>🎙 Talk</button>}
         <span className={micOn ? "micOn" : ""} aria-live="polite">● {mic[stage]}</span>
       </div>
       <button className="stop" disabled={phase === "stopped"} onClick={() => act("stop")}>■ &nbsp; Emergency stop</button>

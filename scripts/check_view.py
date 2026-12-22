@@ -210,7 +210,78 @@ def run_states(browser: Browser, out: Path, checks: Checks) -> None:
             ok, issues = fits(page)
             checks.check(f"{size[0]}x{size[1]} {name} fits the window", ok, issues)
             page.screenshot(path=out / f"{size[0]}x{size[1]}-{name}.png")
+        check_dictation(page, size, out, checks)
         page.close()
+
+
+def check_dictation(page: Page, size: tuple[int, int], out: Path, checks: Checks) -> None:
+    label = f"{size[0]}x{size[1]} dictation"
+    box = page.get_by_label("Ask JARVIS", exact=True)
+    review = page.locator("form .primary")
+    task = page.locator("form .doIt")
+    talk = page.locator("footer .mic")
+    preview = page.get_by_label("Dictated text")
+    set_host(page, {"voice": ["off", 10, "question", QUESTION, False]})
+    checks.check(f"{label} fills empty draft", box.input_value() == QUESTION)
+    set_host(page, {"voice": ["listening", 11, "", "", False]})
+    box.fill("Typed while listening")
+    checks.check(
+        f"{label} blocks submission during capture", review.is_disabled() and task.is_disabled()
+    )
+    spoken = "How many days are in a week?"
+    set_host(page, {"voice": ["off", 11, "question", spoken, False]})
+    checks.check(
+        f"{label} holds both texts",
+        box.input_value() == "Typed while listening"
+        and preview.inner_text() == spoken
+        and review.is_disabled()
+        and task.is_disabled()
+        and talk.is_disabled(),
+    )
+    page.screenshot(path=out / f"{size[0]}x{size[1]}-choose-draft.png")
+    box.fill("Edited again")
+    box.press("Enter")
+    page.get_by_text("Keep draft", exact=True).click()
+    page.wait_for_timeout(450)
+    checks.check(
+        f"{label} keeps latest edits", box.input_value() == "Edited again" and review.is_enabled()
+    )
+    long_text = "a" * 1024
+    set_host(page, {"voice": ["off", 12, "question", long_text, False]})
+    ok, issues = fits(page)
+    checks.check(
+        f"{label} long preview scrolls",
+        ok and preview.evaluate("el => el.clientHeight > 20 && el.scrollHeight > el.clientHeight"),
+        issues,
+    )
+    page.get_by_text("Use dictation", exact=True).click()
+    checks.check(f"{label} replaces only by choice", box.input_value() == long_text)
+    set_host(page, {"voice": ["off", 13, "question", spoken, False]})
+    set_host(page, {"snapshot": ["stopped", 1, ""]})
+    set_host(page, {"voice": ["off", 13, "question", spoken, False]})
+    checks.check(f"{label} stop clears both texts", box.input_value() == "" and not preview.count())
+    box.fill("Unsaved draft")
+    set_host(page, {"voice": ["off", 14, "question", spoken, False]})
+    page.evaluate("""() => {
+        Object.defineProperty(document, 'hidden', {value: true, configurable: true});
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    set_host(page, {"voice": ["off", 15, "question", "Late transcript", False]})
+    page.evaluate("""() => {
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    page.wait_for_timeout(450)
+    checks.check(
+        f"{label} hiding discards drafts and late results",
+        box.input_value() == "" and not preview.count(),
+    )
+    checks.check(
+        f"{label} never sends or acts",
+        page.evaluate(
+            "() => !window.__host.calls.some(([cmd]) => ['propose','act','decide','step','listen'].includes(cmd))"
+        ),
+    )
 
 
 def run_behaviour(browser: Browser, out: Path, checks: Checks) -> None:

@@ -2,6 +2,15 @@
 
 Wilsoft Labs aims to deliver responsive, private assistance on Windows. Keep normal processing local, make actions visible and reversible where possible, and keep the user in control when a component fails.
 
+## Dictation and the local editor
+
+The desktop view keeps editable text and at most one pending transcript
+in React state. A functional state update compares new dictation with the
+latest edits. A conflict pauses submission and another Talk turn until
+the operator resolves it. Selection stays local. Host approval rules and
+the voice protocol are unchanged. Hiding or stopping clears both values.
+See [ADR 035](docs/decisions/ADR-035.md).
+
 ## Windows test release verification
 
 The [1.1.3 release record](docs/releases/1.1.3.json) identifies both the

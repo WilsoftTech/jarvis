@@ -19,6 +19,14 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 33 - Keep a typed draft when using Talk
+
+In the development desktop, a spoken question fills an empty box. If
+you already typed something, review the transcript above your draft.
+Choose **Keep draft** to keep your latest edits or **Use dictation** to
+replace them. Neither choice sends anything. See the
+[draft guide](docs/phases/phase-33.md). The 1.1.3 installer predates this change.
+
 ## Phase 32 - Windows voice recovery test release
 
 The local test installer at `build/release/1.1.3/JARVIS_1.1.3_x64-setup.exe`

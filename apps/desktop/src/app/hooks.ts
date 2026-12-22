@@ -18,7 +18,7 @@ export interface HostState {
 }
 
 interface Handlers {
-  /** A dictated question arrived. It only fills the box. Review is still the operator's click. */
+  /** A dictated question arrived. The local editor handles any draft conflict. */
   dictated(text: string): void;
   stopped(): void;
   failed(): void;
@@ -52,9 +52,9 @@ export function useHost(handlers: Handlers): [HostState, (s: Snapshot) => void, 
           setSnapshot(prev => same(prev, state) ? prev : state);
           setHearing(prev => same(prev, heard) ? prev : heard);
           if (state[0] === "stopped") on.current.stopped();
-          else if (heard[2] === "question" && heard[1] !== applied.current) {
+          if (heard[2] === "question" && heard[1] !== applied.current) {
             applied.current = heard[1];
-            on.current.dictated(heard[3]);
+            if (!document.hidden && state[0] !== "stopped") on.current.dictated(heard[3]);
           }
         }
       } catch {
