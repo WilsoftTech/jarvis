@@ -184,7 +184,11 @@ async def serve(
     work = asyncio.ensure_future(emergency.guarded(execute(), flag))
 
     def watch() -> None:
-        source.read(1)
+        try:
+            source.read(1)
+        except (OSError, ValueError):
+            # A broken or already closed control pipe ends this turn just like EOF.
+            pass
         if not loop.is_closed():
             try:
                 loop.call_soon_threadsafe(work.cancel)

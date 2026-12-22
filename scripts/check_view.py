@@ -60,6 +60,19 @@ STATES: list[tuple[str, dict[str, Any], str]] = [
     ("listening", {"voice": ["listening", 1, "", "", False]}, "Listening"),
     ("speaking", {"voice": ["speaking", 1, "", "", True]}, "Speaking"),
     ("transcribing", {"voice": ["transcribing", 1, "", "", False]}, "Processing"),
+    (
+        "transcription_failure",
+        {
+            "voice": [
+                "off",
+                2,
+                "notice",
+                "Transcription stopped. Press Talk for a shorter question or type it instead.",
+                False,
+            ]
+        },
+        "Standby",
+    ),
     ("task_planning", {"task": ["planning", 1, [], 0, ""]}, "Processing"),
     ("task_review", {"task": ["running", 1, STEPS, 2, ""]}, "Awaiting approval"),
     (
@@ -168,6 +181,17 @@ def run_states(browser: Browser, out: Path, checks: Checks) -> None:
             page.wait_for_timeout(500 if size[0] == 442 else 150)
             got = status(page)
             checks.check(f"{size[0]}x{size[1]} {name} shows {label}", got == label.lower(), got)
+            if name == "transcription_failure":
+                notice = page.locator(".heard")
+                checks.check(
+                    f"{size[0]}x{size[1]} recovery notice visible without a draft",
+                    notice.is_visible()
+                    and notice.inner_text() == state["voice"][3]
+                    and notice.evaluate(
+                        "el => el.scrollHeight <= el.clientHeight && el.getBoundingClientRect().bottom <= innerHeight"
+                    )
+                    and page.get_by_label("Ask JARVIS", exact=True).input_value() == "",
+                )
             expected = {
                 "opening": "Opening microphone…",
                 "wake": "Say “Hey Jarvis”",

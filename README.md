@@ -19,6 +19,14 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 31 - Recover from an interrupted voice turn
+
+The development desktop now suggests a next step based on where voice
+stopped. For example, if transcription stops, try a shorter question or
+type it. A broken control pipe cancels the worker turn. Press Talk to
+start again. See the [recovery guide](docs/phases/phase-31.md).
+The 1.1.2 test installer predates this change.
+
 ## Phase 30 - Check Talk with your microphone
 
 After setting up 1.1.2 and importing Whisper in a separate Windows test

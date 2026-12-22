@@ -195,6 +195,37 @@ def test_serve_writes_only_protocol_lines(tmp_path):
     assert all(line.split(" ", 1)[0] in {"stage", "question"} for line in lines)
 
 
+@pytest.mark.parametrize("failure", [OSError, ValueError])
+def test_broken_control_pipe_cancels_capture_privately(tmp_path, failure, capsys):
+    listening = Event()
+    released = Event()
+    sink = io.BytesIO()
+
+    class Broken(io.BytesIO):
+        def read(self, size=-1):
+            assert listening.wait(2)
+            raise failure("private control pipe")
+
+    async def capture(ready, transcribing, *, wake=False):
+        ready()
+        listening.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            released.set()
+
+    async def exercise():
+        source = Broken(b"listen\n")
+        work = serve(source, sink, FakeSpeech(), tmp_path / "stop", capture)
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(work, 3)
+
+    asyncio.run(exercise())
+    assert released.is_set()
+    assert sink.getvalue() == b"stage opening\nstage wake\n"
+    assert "private" not in capsys.readouterr().err
+
+
 def test_closing_stdin_cancels_an_open_microphone(tmp_path):
     async def exercise():
         listening = asyncio.Event()

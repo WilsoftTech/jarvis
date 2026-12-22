@@ -106,7 +106,7 @@ impl Voice {
             Some(self.serial)
         } else {
             self.kind = "notice";
-            self.text = "Voice unavailable. Check English speech and audio devices.".into();
+            self.text = "Voice could not start. Reopen JARVIS and try again.".into();
             None
         }
     }
@@ -139,12 +139,26 @@ impl Voice {
         if serial != self.serial || self.stage() == Stage::Off {
             return;
         }
-        let muted = self.stage() == Stage::Closing;
+        let last = self.stage();
         self.pipe = None;
         self.stage = Some(Stage::Off);
-        if !success && !muted {
+        if !success {
+            // The last stage is known, but the underlying device or runtime error is not.
+            self.text = match last {
+                Stage::Opening => "Voice stopped during startup. Try again or reopen JARVIS.",
+                Stage::Wake | Stage::Listening => {
+                    "Listening stopped. Check your Windows microphone input and press Talk again."
+                }
+                Stage::Transcribing => {
+                    "Transcription stopped. Press Talk for a shorter question or type it instead."
+                }
+                Stage::Speaking => {
+                    "Playback stopped. Check your Windows speaker output and volume."
+                }
+                Stage::Off | Stage::Closing => return,
+            }
+            .into();
             self.kind = "notice";
-            self.text = "Voice turn ended. Check the audio device and try again.".into();
         }
     }
 
@@ -184,6 +198,33 @@ mod tests {
             .stdin
             .take()
             .unwrap()
+    }
+
+    #[test]
+    fn failed_turns_explain_the_last_stage_without_releasing_pending_text() {
+        let mut v = Voice::default();
+        for (stage, guidance) in [
+            ("opening", "startup"),
+            ("wake", "microphone"),
+            ("listening", "microphone"),
+            ("transcribing", "shorter question"),
+            ("speaking", "speaker"),
+        ] {
+            let id = v.begin(|_| Some(pipe())).unwrap();
+            v.update(id, &format!("stage {stage}"));
+            v.update(id, "question private");
+            v.ended(id, false);
+            let (state, _, kind, message, _) = v.snapshot();
+            assert_eq!((state, kind), ("off", "notice"));
+            assert!(message.contains(guidance));
+            assert!(!message.contains("private"));
+            assert!(v.idle());
+        }
+        let id = v.begin(|_| Some(pipe())).unwrap();
+        assert_eq!(v.snapshot().3, "");
+        v.update(id, "notice Microphone input stopped.");
+        v.ended(id, true);
+        assert_eq!(v.snapshot().3, "Microphone input stopped.");
     }
 
     #[test]

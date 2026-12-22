@@ -2,6 +2,15 @@
 
 Wilsoft Labs aims to deliver responsive, private assistance on Windows. Keep normal processing local, make actions visible and reversible where possible, and keep the user in control when a component fails.
 
+## Voice interruption
+
+The worker treats a failed read on the host control pipe as cancellation.
+The Rust host uses the last reported stage for a fixed recovery notice
+when a turn fails. The existing notice field carries the message after
+worker exit. Muted and stopped turns discard pending text and stay quiet.
+No new commands, device retries or permissions are involved.
+See [ADR 033](docs/decisions/ADR-033.md).
+
 ## Installed voice acceptance
 
 The [Phase 30 guide](docs/phases/phase-30.md) runs from a trusted checkout.

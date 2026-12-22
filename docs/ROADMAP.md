@@ -1,6 +1,6 @@
 # JARVIS engineering roadmap
 
-**30 phases · 30 implementations complete**
+**31 phases · 31 implementations complete**
 
 Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately.
 
@@ -36,6 +36,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [28 · Offline payload verification](phases/phase-28.md) | 100% complete | Verified 6,198 staged files from a separate checkout environment across two test releases. Clean Windows installation checks and independent approval remain open. |
 | [29 · Installed voice and release readiness](phases/phase-29.md) | 100% complete | Test-signed 1.1.2 passed 63/63 offline Sandbox checks including simulated microphone loss, quiet speech on a new turn and rollback to 1.1.1. Physical acceptance and independent review remain open. |
 | [30 · Guided Talk checks](phases/phase-30.md) | 100% complete | Verified the local 1.1.2 build and exercised the guided workflow with synthetic installations and responses. Physical testing and independent review remain open. |
+| [31 · Voice failure recovery](phases/phase-31.md) | 100% complete | Development host gives guidance by stage. Broken control reads cancel the worker. Synthetic recovery and both panel sizes passed. Physical testing and packaging remain open. |
 
 ## Proposals
 
