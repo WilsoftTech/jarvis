@@ -45,3 +45,10 @@ def test_private_reply_and_cancellation(capsys):
     asyncio.run(exercise(False))
     asyncio.run(exercise(True))
     assert capsys.readouterr() == ("", "")
+
+
+def test_reviewed_local_time_skips_model(capsys):
+    source = io.BytesIO(b"Could you tell me the current time?\n")
+    result = asyncio.run(answer(None, source))
+    assert result.startswith("The time is ")
+    assert capsys.readouterr() == ("", "")

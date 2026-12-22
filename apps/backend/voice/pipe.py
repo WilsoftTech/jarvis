@@ -32,14 +32,14 @@ from typing import BinaryIO, Protocol
 
 from .. import emergency
 from . import whisper
-from .session import WAKE_CONFIDENCE, recognized, reply
+from .session import WAKE_CONFIDENCE, asks_local_time, recognized, reply
 from .windows import SpeechError, operate
 
 REQUEST_BYTES = 2048
 QUESTION_CHARS = 1024
 SPOKEN_CHARS = 320
 WAKE = {"jarvis", "hey jarvis"}
-COMMANDS = {"hello", "what time is it", "what is the date", "help", "cancel"}
+COMMANDS = {"hello", "what is the date", "help", "cancel"}
 NO_SPEECH = "No speech detected. Check the input volume and speak after the mic prompt."
 
 
@@ -74,6 +74,8 @@ def clean(text: str, limit: int) -> str:
 
 def command_of(heard: str) -> str:
     """The fixed command a dictated phrase names, or an empty string."""
+    if asks_local_time(heard):
+        return "what time is it"
     words = heard.casefold().strip(string.punctuation + " ").replace(",", "")
     return words if words in COMMANDS else ""
 

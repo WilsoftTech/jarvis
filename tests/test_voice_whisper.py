@@ -508,3 +508,40 @@ def test_floor_ignores_a_dropped_buffer_and_keeps_a_soft_leading_word():
     levels = room + [250] * 6 + [900] * 5 + [0] + [180] * 20
     audio = whisper.endpoint(chunks(*levels), threading.Event())
     assert b"0021" in audio and audio.endswith(b"0041")
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Hey, Jarvis. What time is it?",
+        "Jarvis, what's the time?",
+        "What’s the current time?",
+        "Can you tell me what time it is, please?",
+        "What time is it right now?",
+        "Tell me the time.",
+        "What is the local time?",
+    ],
+)
+def test_direct_local_clock_is_spoken_without_model_review(question):
+    events, calls = run("direct", "", {"text": question, "confidence": 0.9})
+    assert calls == ["speak"]
+    assert events[-2][0] == "reply" and events[-2][1].startswith("The time is ")
+    assert events[-1] == ("stage", "speaking")
+    assert all(kind != "question" for kind, _ in events)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What time is it in Tokyo?",
+        "What is time?",
+        "What is time travel?",
+        "What time is it and open my email",
+        "Tell me the time in UTC.",
+        "What time is my appointment?",
+    ],
+)
+def test_qualified_time_questions_remain_for_review(question):
+    events, calls = run("direct", "", {"text": question, "confidence": 0.9})
+    assert not calls
+    assert events[-1] == ("question", question)

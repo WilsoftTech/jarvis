@@ -2,10 +2,13 @@
 
 import asyncio
 import sys
+from datetime import datetime
 from threading import Thread
 from typing import BinaryIO
 
 from .inference import ModelUnavailable, Ollama, Provider, validate_prompt
+from .voice.session import asks_local_time
+from .voice.session import reply as local_reply
 
 
 async def answer(provider: Provider, source: BinaryIO) -> str:
@@ -16,6 +19,8 @@ async def answer(provider: Provider, source: BinaryIO) -> str:
     validate_prompt(question)
     if not question.isprintable():
         raise ValueError
+    if asks_local_time(question):
+        return local_reply("what time is it", datetime.now())
     loop = asyncio.get_running_loop()
     generation = asyncio.create_task(provider.generate(question))
 

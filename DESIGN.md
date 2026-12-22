@@ -6,6 +6,8 @@ Wilsoft Labs aims to deliver responsive, private assistance on Windows. Keep nor
 
 The host maps a session checkbox to one fixed worker request, `direct` by default or `wake`. A legacy `listen` request still uses the wake filter. Whisper sends levels derived from each 100 ms PCM buffer. Windows speech reports its own input level. Only the current turn can update the meter, and the host clears it on stage changes. After successful exit, a command or rejected recognition can show a short preview for eight seconds. Accepted questions use the existing editor. See [ADR 037](docs/decisions/ADR-037.md).
 
+Talk and the approved desktop question worker share a whole-question matcher for local time. Talk speaks a matched clock answer directly. An approved typed or edited clock question bypasses generation and follows the existing spoken-reply preference. Questions naming another location or combining requests stay on the ordinary review path.
+
 ## Dictation and the local editor
 
 The desktop view keeps editable text and at most one pending transcript

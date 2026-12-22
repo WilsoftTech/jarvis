@@ -23,6 +23,8 @@ Use the installed Python minor version for the bootstrap. Setup syncs from uv.lo
 
 Press **Talk**, wait for **Speak now**, and ask your question. The meter shows the input level during capture. Check the text in the editor before choosing **Review**. For the old two-step flow, enable **Require “Hey Jarvis”** for this session. The [Phase 35 guide](docs/phases/phase-35.md) covers recognition feedback and troubleshooting. This change is in the development build.
 
+For a spoken clock answer, press **Talk** and ask “What time is it?” or “Hey Jarvis, what’s the time?” JARVIS uses the PC clock. To hear reviewed answers too, check **Speak replies aloud**. This setting starts off each session.
+
 ## Phase 34 - Test draft protection on Windows
 
 The local test-signed installer is `build/release/1.1.4/JARVIS_1.1.4_x64-setup.exe`.

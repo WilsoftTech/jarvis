@@ -1,6 +1,7 @@
 """Opt-in wake, one utterance and one spoken response. No action dispatch."""
 
 import asyncio
+import re
 import unicodedata
 from collections.abc import Awaitable, Callable
 from datetime import datetime
@@ -38,6 +39,23 @@ def recognized(result: dict, threshold: float) -> str:
     ):
         return ""
     return value.strip()
+
+
+# Match the whole question. A place, time zone or second request needs review.
+_CLOCK = re.compile(
+    r"(?:(?:hey |hello |hi |okay |ok )?jarvis )?"
+    r"(?:please )?(?:(?:(?:can|could|would) you )?(?:please )?tell me )?"
+    r"(?:what time (?:is it|it is)|(?:what(?: is|'s|s) )?"
+    r"(?:the (?:(?:current|local) )?|(?:current|local) )time|time)"
+    r"(?: (?:now|right now|currently))?(?: please)?(?: jarvis)?"
+)
+
+
+def asks_local_time(question: str) -> bool:
+    """Recognize a standalone request for this computer's clock."""
+    words = question.casefold().replace("’", "'")
+    words = " ".join(re.sub(r"[.,?!]+", " ", words).split())
+    return _CLOCK.fullmatch(words) is not None
 
 
 def reply(command: str, now: datetime) -> str:
