@@ -34,7 +34,7 @@ Generated “How many days are there in a week?” went through Whisper, local Q
 
 ## Hands-free follow-up
 
-Open **Settings** and check **Hands-free** under Voice. Say “Hey Jarvis”, wait for “Yes?”, then ask one question. JARVIS answers aloud and listens for the name again. It keeps listening after you dismiss the panel to the tray, where the tooltip shows **Hands-free on**. Say “stop listening”, press Esc or **Mute** in the panel, clear the checkbox, or choose **Mute microphone and stop hands-free** from the tray menu to end it. Emergency stop and exit end it too. The checkbox starts off every launch. While it is on, the typed editor and Talk options are hidden and tasks cannot start.
+Open **Settings** and check **Hands-free** under Voice. Say “Hey Jarvis”, wait for “Yes?”, then ask one question. JARVIS answers aloud and listens for the name again. It keeps listening after you dismiss the panel to the tray, where the tooltip shows **Hands-free on**. Say “stop listening”, press Esc or **Mute** in the panel, clear the checkbox, or choose **Mute microphone and stop hands-free** from the tray menu to end it. Emergency stop and exit end it too. The checkbox starts off every launch. While it is on, the typed editor and Talk options are hidden and typed tasks cannot start. Since [Phase 37](phase-37.md), spoken app tasks can.
 
 Windows speech detects the wake phrase with a single-phrase grammar. Local Whisper, when installed, handles only the question. Rejected sounds produce no text, preview or meter. A failed read or unexpected output ends the mode, and you turn it on again from Settings. See [ADR 039](../decisions/ADR-039.md).
 

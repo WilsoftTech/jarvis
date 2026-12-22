@@ -19,6 +19,10 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 37 - Start app tasks by voice
+
+Register apps first (`uv run --locked --extra backend python -m apps.backend.hands register notepad`). Then say “Open Notepad and type hello” with Talk or hands-free. JARVIS brings the panel forward and plans the steps. You approve each step with a click. See the [Phase 37 guide](docs/phases/phase-37.md).
+
 ## Phase 36 - Ask JARVIS to look
 
 Say or type “Look at my screen” or “Look at my screen and tell me what the error says”. JARVIS captures the window you are using once, in memory, and asks the local model about it. It skips its own panel. On this hardware an answer takes about a minute. See the [Phase 36 guide](docs/phases/phase-36.md).

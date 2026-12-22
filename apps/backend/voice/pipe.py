@@ -3,7 +3,8 @@
 stdin carries one request line, then stays open. Closing it cancels the turn, which kills
 the speech child and releases the microphone. stdout carries short lines, one event each:
 
-    stage opening | wake | listening | transcribing | speaking
+    stage opening | wake | listening | transcribing | looking | speaking
+    task <request>          a spoken app task for the host to plan and show for click approval
     level <0..100>          device level while capturing
     heard <preview>         temporary display only, never a question
     question <transcript>   a dictated question for the operator to edit and review
@@ -31,6 +32,9 @@ from threading import Thread
 from typing import BinaryIO, Protocol
 
 from .. import emergency, eyes
+from ..hands.registry import AppsUnavailable
+from ..hands.registry import load as load_registry
+from ..hands.spoken import task_request
 from . import whisper
 from .session import WAKE_CONFIDENCE, ask, asks_local_time, recognized, reply
 from .windows import SpeechError, operate
@@ -43,6 +47,7 @@ COMMANDS = {"hello", "what is the date", "help", "cancel"}
 NO_SPEECH = "No speech detected. Check the input volume and speak after the mic prompt."
 # Within the host's looking deadline. Capture is about 3 seconds of this.
 LOOK_SECONDS = 110
+TASK_NOTICE = "Planning that. Approve each step in the panel."
 LOOK_FAILED = (
     "I couldn't look at that window. Bring it to the front, or check Ollama, and try again."
 )
@@ -85,6 +90,14 @@ def command_of(heard: str) -> str:
     return words if words in COMMANDS else ""
 
 
+def registered_apps() -> dict:
+    """The operator's registered apps, or none when the registry is missing or invalid."""
+    try:
+        return load_registry()
+    except AppsUnavailable:
+        return {}
+
+
 def spoken(generated: str) -> str:
     """One printable line within both the speaker and host byte limits."""
     answer = clean(generated, SPOKEN_CHARS + 1)
@@ -116,6 +129,7 @@ async def turn(
     *,
     model: Callable[[str], Awaitable[str]] = ask,
     look: Callable[[str], Awaitable[str]] = eyes.look,
+    apps: Callable[[], dict] | None = None,
 ) -> None:
     if kind in {"speak", "render"}:
         words = clean(text, SPOKEN_CHARS)
@@ -198,7 +212,17 @@ async def turn(
         emit("notice", "Cancelled.")
         return
     question = eyes.asks_to_look(heard) if interactive and not command else None
+    request = (
+        task_request(heard, (apps or registered_apps)())
+        if interactive and not command and question is None
+        else None
+    )
     mode = "speak" if fixture is None else "render"
+    if request is not None:
+        # The host plans it and shows each step for a click. Speech never approves.
+        emit("task", request)
+        await turn(mode, TASK_NOTICE, emit, speech)
+        return
     if command:
         answer = reply(command, datetime.now())
     elif question is not None:
@@ -242,7 +266,7 @@ async def handsfree(
 
     def forward(event: str, value: str) -> None:
         nonlocal notice
-        if event == "stage":
+        if event in {"stage", "task"}:
             emit(event, value)
         elif event == "notice":
             notice = value

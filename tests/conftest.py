@@ -12,6 +12,16 @@ def clean_environment(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_registered_apps(monkeypatch):
+    """Voice tests never read the checkout's data/apps.json. Tests opt in to a registry."""
+    try:
+        from apps.backend.voice import pipe
+    except ImportError:
+        return
+    monkeypatch.setattr(pipe, "load_registry", lambda *args: {})
+
+
+@pytest.fixture(autouse=True)
 def emergency_flag(monkeypatch, tmp_path_factory):
     """Each test gets its own shared stop, never the checkout's data/emergency.stop."""
     flag = tmp_path_factory.mktemp("emergency") / "emergency.stop"

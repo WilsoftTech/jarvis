@@ -14,6 +14,10 @@ Talk and the approved desktop question worker share a whole-question matcher for
 
 A fixed phrase routes a Talk, hands-free or approved typed question to `apps.backend.eyes`. A PowerShell child captures the window in use in memory, skipping every ancestor process. Python checks the PNG and sends it once to the pinned model with a vision system text. Voice turns speak a notice, emit a `looking` stage and allow 110 seconds. The host gives that stage 120 seconds and the whole turn 240. See [ADR 041](docs/decisions/ADR-041.md).
 
+## Spoken app tasks
+
+`apps.backend.hands.spoken` treats a Talk or hands-free sentence as a task only when it starts with a fixed action phrase and names a registered app. The worker emits `task <request>` and speaks a confirmation. The Rust host takes the request once, shows the panel and calls the typed **Do** path. Step approval stays a click in the visible panel. See [ADR 042](docs/decisions/ADR-042.md).
+
 ## Dictation and the local editor
 
 The desktop view keeps editable text and at most one pending transcript

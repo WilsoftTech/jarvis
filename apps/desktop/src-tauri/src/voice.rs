@@ -55,6 +55,7 @@ pub struct Voice {
     preview: String,
     expires: Option<Instant>,
     standby: Option<Instant>,
+    task: Option<String>,
     stopped: bool,
     pub speak_replies: bool,
 }
@@ -79,6 +80,7 @@ pub fn parse(line: &str) -> Option<(&'static str, &str)> {
             "level"
         }
         "heard" if value.chars().count() <= 96 => "heard",
+        "task" if value.chars().count() <= 512 => "task",
         "question" => "question",
         "reply" => "reply",
         "notice" => "notice",
@@ -124,6 +126,11 @@ impl Voice {
 
     pub fn handsfree(&self) -> bool {
         self.standby.is_some()
+    }
+
+    /// The pending spoken task, taken once. Mute, stop and other closes discard it.
+    pub fn take_task(&mut self) -> Option<String> {
+        self.task.take()
     }
 
     pub fn watchdog(&self) -> (Stage, Option<Instant>) {
@@ -182,6 +189,11 @@ impl Voice {
             return;
         }
         match parse(line) {
+            // A spoken app task is held for the host to plan once. It is never a result.
+            Some(("task", request)) if self.task.is_none() => {
+                self.task = Some(request.to_owned());
+            }
+            Some(("task", _)) => self.close(),
             Some(("heard" | "question" | "reply" | "level", _)) if self.handsfree() => self.close(),
             Some(("stage", name)) => {
                 if name == "wake" && self.handsfree() {
@@ -261,6 +273,7 @@ impl Voice {
     // Dropping the only write end signals EOF to the worker's cancellation watcher.
     fn close(&mut self) {
         self.standby = None;
+        self.task = None;
         self.kind = "";
         self.text.clear();
         self.clear_feedback();
@@ -452,6 +465,33 @@ mod tests {
         assert_eq!(v.snapshot().0, "transcribing");
         v.mute();
         assert_eq!(v.snapshot().0, "closing");
+    }
+
+    #[test]
+    fn a_spoken_task_is_taken_once_and_never_becomes_a_result() {
+        let mut v = Voice::default();
+        let id = v.start(true, |_| Some(pipe())).unwrap();
+        v.update(id, "stage wake");
+        v.update(id, "task open Notepad and type hello");
+        // Hands-free stays on: a task is not transcript content.
+        assert!(v.handsfree());
+        assert_eq!(v.take_task().as_deref(), Some("open Notepad and type hello"));
+        assert_eq!(v.take_task(), None);
+        assert_eq!(v.snapshot().2, "");
+        // A second task before the first is taken closes the worker.
+        v.update(id, "task open Calculator");
+        v.update(id, "task open Paint");
+        assert_eq!(v.stage(), Stage::Closing);
+        assert_eq!(v.take_task(), None);
+        v.ended(id, true);
+        // Mute discards a task that was not taken yet, and late lines are ignored.
+        let id = v.begin(|_| Some(pipe())).unwrap();
+        v.update(id, "task open Notepad");
+        v.mute();
+        assert_eq!(v.take_task(), None);
+        v.update(id, "task open Notepad");
+        assert_eq!(v.take_task(), None);
+        assert_eq!(parse(&format!("task {}", "x".repeat(513))), None);
     }
 
     #[test]

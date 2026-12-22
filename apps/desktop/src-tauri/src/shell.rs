@@ -189,7 +189,14 @@ fn hear(app: &AppHandle, request: &str) -> bool {
                 let success = thread::scope(|scope| {
                     let reader = scope.spawn(|| {
                         crate::voice_job::read_events(output, handsfree, |line| {
-                            hearing.lock().unwrap().update(id, line);
+                            let spoken = {
+                                let mut voice = hearing.lock().unwrap();
+                                voice.update(id, line);
+                                voice.take_task()
+                            };
+                            if let Some(request) = spoken {
+                                spoken_task(&handle, &request);
+                            }
                         })
                     });
                     let ok = crate::voice_job::supervise(child, job, || {
@@ -205,6 +212,19 @@ fn hear(app: &AppHandle, request: &str) -> bool {
             Some(input)
         })
         .is_some()
+}
+
+// A spoken app task from the current voice worker. The panel comes forward because every
+// step still needs a click on the visible panel. Speech never reaches the step decision.
+fn spoken_task(app: &AppHandle, request: &str) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    if request_ok(request) && ask_allowed(app) {
+        plan_task(app, request);
+    }
 }
 
 // One application-control task. The request goes to the worker once; decisions follow.
@@ -293,7 +313,7 @@ fn act(request: String, app: AppHandle, window: WebviewWindow) -> bool {
     window.is_visible().unwrap_or(false)
         && request_ok(&request)
         && ask_allowed(&app)
-        // Tasks and hands-free never share the session. Mute first.
+        // While hands-free is on, the typed editor is hidden and tasks start by voice.
         && !app.state::<Hearing>().lock().unwrap().handsfree()
         && plan_task(&app, &request)
 }
