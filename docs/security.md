@@ -95,7 +95,7 @@ Three distinct approvals cover the form navigation, field fill and cross-origin 
 
 Only an explicit panel button starts a microphone turn. A wake phrase is a recognition filter, never proof of identity. Other nearby voices or playback can trigger it during the listening interval. The indicator covers device startup and listening. Mute, Esc in the focused panel, minimizing and closing cancel the turn. No automatic rearming or background listening is supported.
 
-The worker uses Windows desktop speech locally. JARVIS writes no audio or transcript files and does not log recognized content. The panel temporarily displays dictated questions. Only an explicit review sends text to the existing loopback provider. Decline with mute. Cancellation cannot retract text already sent or audio already played. Device buffers, Windows speech components and Ollama remain trusted. Spoken replies may be audible to bystanders. Keep secrets out of voice turns.
+The worker uses Windows desktop speech locally. JARVIS writes no audio or transcript files and does not log recognized content. The panel displays dictated questions in the editor. A command or rejected attempt can display up to 96 characters locally for eight seconds. Nearby people may see this text. The preview has no route to the editor, approval or task execution. Mute, hide and stop clear it. Only an explicit review sends text to the existing loopback provider. Decline with mute. Cancellation cannot retract text already sent or audio already played. Device buffers, Windows speech components and Ollama remain trusted. Spoken replies may be audible to bystanders. Keep secrets out of voice turns.
 
 ## Desktop assistant
 

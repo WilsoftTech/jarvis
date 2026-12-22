@@ -25,6 +25,7 @@ export function App() {
     editor.current?.focus();
   }
   const [error, setError] = useState("");
+  const [wake, setWake] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [armed, setArmed] = useState<number | null>(null);
   const [step, setStep] = useState<number | null>(null);
@@ -44,7 +45,7 @@ export function App() {
     hid: () => { setStep(null); setDraft(emptyDraft); setError(""); setSettingsOpen(false); },
   });
   const { snapshot: [phase, id, text], hearing, task, connected, polled, hidden } = host;
-  const [stage, , heardKind, heardText, speakReplies] = hearing;
+  const [stage, , heardKind, heardText, speakReplies, level, preview] = hearing;
   const [taskStage, taskSerial, taskSteps, reviewing, outcome] = task;
   const tasking = taskStage !== "off" || taskSteps.length > 0 || outcome !== "";
   const tip = step !== null && phase === "ready" && !tasking ? guide[step] : null;
@@ -101,7 +102,7 @@ export function App() {
   }
   async function talk() {
     setError("");
-    try { if (!await invoke<boolean>("listen")) setError("The microphone is unavailable right now."); }
+    try { if (!await invoke<boolean>("listen", { wake })) setError("The microphone is unavailable right now."); }
     catch { setError("Request failed. Check the desktop connection."); }
   }
   function closeSettings() { setSettingsOpen(false); settingsButton.current?.focus(); }
@@ -155,6 +156,8 @@ export function App() {
           <article tabIndex={0} aria-label="Dictated text">{pending}</article>
         </div> : cue ? <div key="voice" className="home" aria-live="polite" aria-atomic="true">
           <h1>{cue[0]}</h1><p>{cue[1]}</p>
+          {(stage === "listening" || stage === "wake") && level != null &&
+            <meter aria-label="Microphone level" min={0} max={100} value={level}/>}
         </div> : view === "tour" && tip && step !== null ? <motion.div key="tour" className="tour" aria-live="polite" {...fade}>
           <div className="tag">QUICK GUIDE · {step + 1} / {guide.length}</div>
           <h1>{tip.title}</h1><p>{tip.hint}</p>
@@ -184,7 +187,9 @@ export function App() {
         initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>{error}</motion.div>}
     </AnimatePresence>
     {!live && (heardKind === "reply" || heardKind === "notice") &&
-      <div aria-live="polite" className="heard">{heardKind === "reply" ? "JARVIS said: " : ""}{heardText}</div>}
+      <div aria-live="polite" className="heard">
+        {connected && !hidden && canAsk && preview && <div className="preview">Heard “{preview}”</div>}
+        {heardKind === "reply" ? "JARVIS said: " : ""}{heardText}</div>}
     {canAsk && <form onSubmit={e => { e.preventDefault(); if (canSend) void act("propose", { question: draft }); }}>
       <input ref={editor} aria-label="Ask JARVIS" placeholder="Ask JARVIS…" spellCheck={false} autoComplete="off" maxLength={1024}
         value={draft} onChange={e => { const text = e.target.value; setDraft(current => ({ ...current, text })); }}/>
@@ -203,8 +208,12 @@ export function App() {
     </div>}
     {tasking && !reviewing && taskStage !== "off" && <button className="wide" onClick={() => void invoke("end_task")}>Stop task</button>}
     {tasking && taskStage === "off" && <button className="primary wide" onClick={() => void invoke("end_task")}>Done</button>}
-    {canAsk && !choosing && <label className="speakToggle"><input type="checkbox" checked={speakReplies}
-      onChange={e => void invoke("speak_replies", { on: e.target.checked })}/> Speak replies aloud</label>}
+    {canAsk && !choosing && <div className="voiceOptions">
+      <label className="speakToggle"><input type="checkbox" checked={wake} disabled={live}
+        onChange={e => setWake(e.target.checked)}/> Require “Hey Jarvis”</label>
+      <label className="speakToggle"><input type="checkbox" checked={speakReplies}
+      onChange={e => void invoke("speak_replies", { on: e.target.checked })}/> Speak replies aloud</label>
+    </div>}
     {phase === "review" && <div className="actions">
       <button disabled={waiting} onClick={() => act("decide", { id, approve: false })}>Deny</button>
       <button className="primary approve" data-armed={armed === id} disabled={waiting || armed !== id}

@@ -2,6 +2,10 @@
 
 Wilsoft Labs aims to deliver responsive, private assistance on Windows. Keep normal processing local, make actions visible and reversible where possible, and keep the user in control when a component fails.
 
+## Desktop Talk
+
+The host maps a session checkbox to one fixed worker request, `direct` by default or `wake`. A legacy `listen` request still uses the wake filter. Whisper sends levels derived from each 100 ms PCM buffer. Windows speech reports its own input level. Only the current turn can update the meter, and the host clears it on stage changes. After successful exit, a command or rejected recognition can show a short preview for eight seconds. Accepted questions use the existing editor. See [ADR 037](docs/decisions/ADR-037.md).
+
 ## Dictation and the local editor
 
 The desktop view keeps editable text and at most one pending transcript
@@ -219,7 +223,7 @@ flowchart TD
 ```
 
 - **Sessions and inference.** Use authenticated loopback JSON for commands and a cancellable event stream for progress. Keep provider-specific model calls behind a local adapter with timeouts, bounded context and explicit unavailable errors. No silent cloud fallback. Benchmark before choosing an engine.
-- **Voice.** An opt-in local wake detector gates a bounded audio buffer. Transcribe locally, route text through the session and synthesize replies locally. Support mute, interruption and a visible microphone indicator. Discard raw audio by default.
+- **Voice.** Pressing Talk starts a bounded capture with an optional local wake filter. Transcribe locally, route text through the session and synthesize replies locally. Support mute, interruption and a visible microphone indicator. Discard raw audio by default.
 - **Windows and vision.** Prefer typed OS operations and accessible controls. Resolve approved targets, check identity immediately before acting and verify results. Restrict capture to consented windows or regions, discard frames and treat recognized text as untrusted.
 - **Browser.** Isolate an automation profile, constrain origins and downloads, and recheck redirects. Page text cannot grant permissions. Confirm submissions and external side effects.
 - **Real-time coordination (Phase 10).** Timestamp observations, bound queues and discard stale screen and audio inputs. Propagate cancellation through reasoning and action dispatch. Revalidate targets after interruptions.

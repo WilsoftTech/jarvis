@@ -78,7 +78,24 @@ try {
                     $engine.SetInputToDefaultAudioDevice()
                 } else { throw 'Input not approved' }
                 Publish @{ready=$true}
-                $result = $engine.Recognize([TimeSpan]::FromSeconds(8))
+                if ($request.meter -eq $true) {
+                    $engine.InitialSilenceTimeout = [TimeSpan]::FromSeconds(8)
+                    Register-ObjectEvent -InputObject $engine -EventName RecognizeCompleted -SourceIdentifier TurnDone
+                    try {
+                        $engine.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Single)
+                        do {
+                            Publish @{level=[int]$engine.AudioLevel}
+                            Start-Sleep -Milliseconds 100
+                            $done = Get-Event -SourceIdentifier TurnDone -ErrorAction SilentlyContinue
+                        } until ($done)
+                        if ($done.SourceEventArgs.Error -or $done.SourceEventArgs.Cancelled) { throw 'Recognition stopped' }
+                        $result = $done.SourceEventArgs.Result
+                    } finally {
+                        Unregister-Event -SourceIdentifier TurnDone
+                    }
+                } else {
+                    $result = $engine.Recognize([TimeSpan]::FromSeconds(8))
+                }
                 $engine.SetInputToNull()
                 if ($null -eq $result) {
                     Publish @{text=''; confidence=0}

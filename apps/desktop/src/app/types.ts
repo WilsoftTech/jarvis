@@ -6,7 +6,7 @@ export type Snapshot = [Phase, number, string];
 
 export type Stage = "off" | "opening" | "wake" | "listening" | "transcribing" | "speaking" | "closing";
 /** Microphone turn: stage, result serial, result kind, result text, speak replies. */
-export type Hearing = [Stage, number, "" | "question" | "reply" | "notice", string, boolean];
+export type Hearing = [Stage, number, "" | "question" | "reply" | "notice", string, boolean, level?: number | null, preview?: string];
 
 export type TaskStage = "off" | "planning" | "running" | "closing";
 export type StepStatus = "waiting" | "review" | "running" | "ok" | "failed" | "declined" | "expired" | "stopped";

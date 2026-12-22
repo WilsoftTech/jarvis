@@ -4,6 +4,17 @@
 //! the worker's stdin cancels its turn and releases the device. A muted or stopped turn is
 //! shown as closing until the worker exits, and its later output is ignored.
 use std::process::ChildStdin;
+use std::time::{Duration, Instant};
+
+pub type VoiceSnapshot = (
+    &'static str,
+    u32,
+    &'static str,
+    String,
+    bool,
+    Option<u8>,
+    String,
+);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Stage {
@@ -37,6 +48,9 @@ pub struct Voice {
     pipe: Option<ChildStdin>,
     kind: &'static str,
     text: String,
+    level: Option<u8>,
+    preview: String,
+    expires: Option<Instant>,
     stopped: bool,
     pub speak_replies: bool,
 }
@@ -54,6 +68,13 @@ pub fn parse(line: &str) -> Option<(&'static str, &str)> {
                 .find(|s| *s == value)
                 .map(|s| ("stage", s))
         }
+        "level"
+            if value.bytes().all(|b| b.is_ascii_digit())
+                && value.parse::<u8>().is_ok_and(|n| n <= 100) =>
+        {
+            "level"
+        }
+        "heard" if value.chars().count() <= 96 => "heard",
         "question" => "question",
         "reply" => "reply",
         "notice" => "notice",
@@ -67,25 +88,39 @@ impl Voice {
         self.stage.unwrap_or(Stage::Off)
     }
 
-    /// (stage, serial of the latest result, result kind, result text, speak replies).
-    pub fn snapshot(&self) -> (&'static str, u32, &'static str, String, bool) {
-        // A partial transcript is private until the worker has exited successfully.
-        if self.stage() != Stage::Off {
-            return (
-                self.stage().name(),
-                self.serial,
-                "",
-                String::new(),
-                self.speak_replies,
-            );
+    /// Keep all recognition text private until a successful exit.
+    pub fn snapshot(&mut self) -> VoiceSnapshot {
+        if self
+            .expires
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            self.preview.clear();
+            self.expires = None;
         }
+        let done = self.stage() == Stage::Off;
         (
             self.stage().name(),
             self.serial,
-            self.kind,
-            self.text.clone(),
+            if done { self.kind } else { "" },
+            if done {
+                self.text.clone()
+            } else {
+                String::new()
+            },
             self.speak_replies,
+            self.level,
+            if done {
+                self.preview.clone()
+            } else {
+                String::new()
+            },
         )
+    }
+
+    fn clear_feedback(&mut self) {
+        self.level = None;
+        self.preview.clear();
+        self.expires = None;
     }
 
     pub fn idle(&self) -> bool {
@@ -100,6 +135,7 @@ impl Voice {
         self.serial += 1;
         self.kind = "";
         self.text.clear();
+        self.clear_feedback();
         self.pipe = start(self.serial);
         if self.pipe.is_some() {
             self.stage = Some(Stage::Opening);
@@ -118,6 +154,7 @@ impl Voice {
         }
         match parse(line) {
             Some(("stage", name)) => {
+                self.level = None;
                 self.stage = Some(match name {
                     "wake" => Stage::Wake,
                     "listening" => Stage::Listening,
@@ -126,6 +163,23 @@ impl Voice {
                     _ => Stage::Opening,
                 })
             }
+            Some(("level", value))
+                if matches!(self.stage(), Stage::Wake | Stage::Listening)
+                    && self.kind.is_empty() =>
+            {
+                self.level = value.parse().ok();
+            }
+            Some(("heard", value))
+                if self.kind.is_empty()
+                    && self.preview.is_empty()
+                    && matches!(
+                        self.stage(),
+                        Stage::Wake | Stage::Listening | Stage::Transcribing
+                    ) =>
+            {
+                self.preview = value.to_owned();
+            }
+            Some(("level" | "heard", _)) => self.close(),
             Some((kind, text)) if self.kind.is_empty() => {
                 self.kind = kind;
                 self.text = text.to_owned();
@@ -142,6 +196,12 @@ impl Voice {
         let last = self.stage();
         self.pipe = None;
         self.stage = Some(Stage::Off);
+        self.level = None;
+        if success && matches!(self.kind, "notice" | "reply") && !self.preview.is_empty() {
+            self.expires = Some(Instant::now() + Duration::from_secs(8));
+        } else {
+            self.clear_feedback();
+        }
         if !success {
             // The last stage is known, but the underlying device or runtime error is not.
             self.text = match last {
@@ -166,6 +226,7 @@ impl Voice {
     fn close(&mut self) {
         self.kind = "";
         self.text.clear();
+        self.clear_feedback();
         if self.pipe.take().is_some() {
             self.stage = Some(Stage::Closing);
         }
@@ -214,7 +275,7 @@ mod tests {
             v.update(id, &format!("stage {stage}"));
             v.update(id, "question private");
             v.ended(id, false);
-            let (state, _, kind, message, _) = v.snapshot();
+            let (state, _, kind, message, ..) = v.snapshot();
             assert_eq!((state, kind), ("off", "notice"));
             assert!(message.contains(guidance));
             assert!(!message.contains("private"));
@@ -228,11 +289,44 @@ mod tests {
     }
 
     #[test]
+    fn meter_and_preview_follow_the_current_turn_only() {
+        let mut v = Voice::default();
+        for exit in ["ok", "failed", "muted"] {
+            let id = v.begin(|_| Some(pipe())).unwrap();
+            v.update(id, "stage listening");
+            v.update(id, "level 72");
+            v.update(id + 1, "level 90");
+            assert_eq!(v.snapshot().5, Some(72));
+            v.update(id, "stage transcribing");
+            assert_eq!(v.snapshot().5, None);
+            v.update(id, "heard private");
+            v.update(id, "notice Try again");
+            assert_eq!(v.snapshot().6, "");
+            if exit == "muted" {
+                v.mute();
+            }
+            v.ended(id, exit != "failed");
+            if exit == "ok" {
+                assert_eq!(v.snapshot().6, "private");
+                v.expires = Some(Instant::now());
+            }
+            assert_eq!(v.snapshot().6, "");
+        }
+        let id = v.begin(|_| Some(pipe())).unwrap();
+        v.update(id, "level 1");
+        assert_eq!(v.stage(), Stage::Closing);
+    }
+
+    #[test]
     fn protocol_is_an_allowlist() {
         assert_eq!(parse("stage wake"), Some(("stage", "wake")));
         assert_eq!(parse("stage transcribing"), Some(("stage", "transcribing")));
         assert_eq!(parse("question How far?"), Some(("question", "How far?")));
         for line in [
+            "level 101",
+            "level +1",
+            "level abc",
+            "heard ",
             "stage recording",
             "question",
             "question ",
@@ -263,7 +357,9 @@ mod tests {
                 id,
                 "question",
                 "How many days are in a week".into(),
-                false
+                false,
+                None,
+                String::new()
             )
         );
         assert!(v.idle());

@@ -455,3 +455,56 @@ def test_cancel_during_transcription_aborts_after_microphone_closed(monkeypatch)
 
     pytest.importorskip("numpy")
     asyncio.run(exercise())
+
+
+def test_direct_accepts_one_question_without_wake_and_keeps_review():
+    events, calls = run("direct", "", {"text": "Where is Paris?", "confidence": 0.7})
+    assert events == [
+        ("stage", "opening"),
+        ("stage", "listening"),
+        ("stage", "transcribing"),
+        ("question", "Where is Paris?"),
+    ]
+    assert not calls
+
+
+def test_optional_wake_and_low_scores_are_preview_only():
+    question = {"text": "What time is it?", "confidence": 0.2}
+    for kind in ("direct", "wake"):
+        events, calls = run(kind, "", question, question)
+        assert events[-2] == ("heard", question["text"])
+        assert events[-1][0] == "notice"
+        assert not calls
+        assert not any(event in {"reply", "question"} for event, _ in events)
+    events, calls = run(
+        "wake", "", question, {"text": "Hey Jarvis, what time is it?", "confidence": 0.9}
+    )
+    assert calls == ["speak"]
+    assert events[-3][0] == "heard"
+    assert events[-2][0] == "reply"
+
+
+def test_direct_windows_meter_and_untrusted_preview():
+    events = []
+
+    async def speech(mode, ready, **options):
+        assert mode == "dictate"
+        ready()
+        options["on_level"](31)
+        return {"text": "bad\nquestion injected", "confidence": 0.3}
+
+    asyncio.run(turn("direct", "", lambda *event: events.append(event), speech))
+    assert events == [
+        ("stage", "opening"),
+        ("stage", "listening"),
+        ("level", "31"),
+        ("notice", "Nothing clear was heard."),
+    ]
+
+
+def test_floor_ignores_a_dropped_buffer_and_keeps_a_soft_leading_word():
+    room = [180] * 10 + [0] + [180] * 10
+    assert whisper.endpoint(chunks(*room), threading.Event()) == b""
+    levels = room + [250] * 6 + [900] * 5 + [0] + [180] * 20
+    audio = whisper.endpoint(chunks(*levels), threading.Event())
+    assert b"0021" in audio and audio.endswith(b"0041")

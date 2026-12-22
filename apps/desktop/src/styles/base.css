@@ -101,3 +101,9 @@ footer .stop { background: rgb(248 113 113 / 0.1); color: #FECACA; border-color:
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 main[data-reduced=true] *, main[data-reduced=true] *::before, main[data-reduced=true] *::after { transition: none !important; animation: none !important; }
+
+.voiceOptions { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.home meter { width: min(200px, 80%); height: 16px; margin-top: 8px; }
+.home meter::-webkit-meter-bar { background: var(--text-2); border: 0; }
+.home meter::-webkit-meter-optimum-value { background: var(--cyan); }
+.preview { overflow-wrap: anywhere; max-height: 3em; overflow: auto; color: var(--text-2); }

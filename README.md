@@ -19,6 +19,10 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 35 - Talk without a wake phrase
+
+Press **Talk**, wait for **Speak now**, and ask your question. The meter shows the input level during capture. Check the text in the editor before choosing **Review**. For the old two-step flow, enable **Require “Hey Jarvis”** for this session. The [Phase 35 guide](docs/phases/phase-35.md) covers recognition feedback and troubleshooting. This change is in the development build.
+
 ## Phase 34 - Test draft protection on Windows
 
 The local test-signed installer is `build/release/1.1.4/JARVIS_1.1.4_x64-setup.exe`.
@@ -112,13 +116,12 @@ For accelerated search of large local memory stores, include the optional `memor
 
 ## Phase 22 - Voice recovery
 
-Press **Talk** and wait for **Say “Hey Jarvis”** below the orb. The cue
-is visual. Say “Hey Jarvis” followed by your question in one breath.
-If you say just the name, wait for **Speak now** to ask your question.
+With **Require “Hey Jarvis”** enabled, wait for **Say “Hey Jarvis”**.
+Whisper can also accept the name and question in one breath.
 
 If Talk reports that the microphone cannot open, check the Windows default
 input and desktop microphone permission. For **No speech detected**, check
-the input volume and wait for **Say Hey Jarvis** before speaking.
+the input volume and wait for the listening prompt before speaking.
 The [voice troubleshooting guide](docs/phases/phase-22.md)
 also covers a startup failure that can occur before capture begins.
 
@@ -142,7 +145,7 @@ The assistant can now act in applications you register. Register Notepad or Calc
 
 ## Phase 16 · Voice in the assistant
 
-The floating assistant can now listen. Select **🎙 Talk**, say “Hey Jarvis”, wait for **speak now**, then speak. Time, date, hello and help are answered on this PC. Any other question lands in the question box for you to correct and **Review**. Nothing is sent without your click. **■ Mute**, Esc and the emergency stop close the microphone at once. **Speak replies aloud** is off by default. Phase 16 is **100% complete** with generated audio. Physical microphone checks remain for the operator. See the [Phase 16 guide](docs/phases/phase-16.md).
+The floating assistant can now listen. Select **🎙 Talk** and follow the prompt. Time, date, hello and help are answered on this PC. Any other question lands in the question box for you to correct and **Review**. Nothing is sent without your click. **■ Mute**, Esc and the emergency stop close the microphone at once. **Speak replies aloud** is off by default. Phase 16 is **100% complete** with generated audio. Physical microphone checks remain for the operator. See the [Phase 16 guide](docs/phases/phase-16.md).
 
 ## Phase 15 · Production release
 

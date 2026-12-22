@@ -307,13 +307,14 @@ fn end_task(tasks: State<Tasks>) {
 }
 
 #[tauri::command]
-fn voice(hearing: State<Hearing>) -> (&'static str, u32, &'static str, String, bool) {
+fn voice(hearing: State<Hearing>) -> crate::voice::VoiceSnapshot {
     hearing.lock().unwrap().snapshot()
 }
 
 #[tauri::command]
-fn listen(app: AppHandle, window: WebviewWindow) -> bool {
-    window.is_visible().unwrap_or(false) && ask_allowed(&app) && hear(&app, "listen")
+fn listen(app: AppHandle, window: WebviewWindow, wake: Option<bool>) -> bool {
+    window.is_visible().unwrap_or(false) && ask_allowed(&app)
+        && hear(&app, if wake.unwrap_or_default() { "wake" } else { "direct" })
 }
 
 #[tauri::command]

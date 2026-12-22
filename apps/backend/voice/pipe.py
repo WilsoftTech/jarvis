@@ -4,11 +4,14 @@ stdin carries one request line, then stays open. Closing it cancels the turn, wh
 the speech child and releases the microphone. stdout carries short lines, one event each:
 
     stage opening | wake | listening | transcribing | speaking
+    level <0..100>          device level while capturing
+    heard <preview>         temporary display only, never a question
     question <transcript>   a dictated question for the operator to edit and review
     reply <text>            a local command answer, also spoken
     notice <text>           why the turn ended without a result
 
-Requests: `listen` opens the default microphone for one wake phrase and one utterance.
+`direct` asks for one utterance. `wake` requires a wake phrase first. Legacy `listen`
+uses the wake filter without sending levels or previews.
 With the optional local Whisper model installed, the wake phrase and the utterance are each
 held in memory and transcribed offline after the microphone closes (`transcribing`).
 Otherwise Windows speech recognizes both.
@@ -42,13 +45,24 @@ NO_SPEECH = "No speech detected. Check the input volume and speak after the mic 
 
 class Dictate(Protocol):
     def __call__(
-        self, listening: Callable[[], None], transcribing: Callable[[], None], *, wake: bool = False
+        self,
+        listening: Callable[[], None],
+        transcribing: Callable[[], None],
+        *,
+        wake: bool = False,
+        on_level: Callable[[int], None] | None = None,
     ) -> Awaitable[dict]: ...
 
 
 class Speech(Protocol):
     def __call__(
-        self, mode: str, ready: Callable[[], None], *, text: str = "", fixture: str | None = None
+        self,
+        mode: str,
+        ready: Callable[[], None],
+        *,
+        text: str = "",
+        fixture: str | None = None,
+        on_level: Callable[[int], None] | None = None,
     ) -> Awaitable[dict]: ...
 
 
@@ -68,7 +82,7 @@ def parse(line: bytes) -> tuple[str, str]:
     if not line.endswith(b"\n") or len(line) > REQUEST_BYTES:
         raise ValueError
     kind, _, text = line[:-1].decode("utf-8").partition(" ")
-    if kind == "listen" and not text:
+    if kind in {"listen", "direct", "wake"} and not text:
         return kind, ""
     if kind in {"speak", "render", "fixture"} and text and text.isprintable():
         return kind, text
@@ -91,43 +105,63 @@ async def turn(
             raise SpeechError
         return
     fixture = text if kind == "fixture" else None
-    emit("stage", "opening")
-    if fixture is None and dictate is not None:
-        wake = await dictate(
-            lambda: emit("stage", "wake"), lambda: emit("stage", "transcribing"), wake=True
-        )
+    interactive = kind in {"direct", "wake"}
+    local = fixture is None and dictate is not None
+
+    def level(value: int) -> None:
+        emit("level", str(value))
+
+    def preview(result: dict) -> None:
+        words = clean(recognized(result, 0), 96)
+        if interactive and words:
+            emit("heard", words)
+
+    async def capture(waking: bool) -> dict:
+        emit("stage", "opening")
+
+        def ready() -> None:
+            emit("stage", "wake" if waking else "listening")
+
+        options = {"on_level": level} if interactive else {}
+        if local and dictate is not None:
+            return await dictate(
+                ready, lambda: emit("stage", "transcribing"), wake=waking, **options
+            )
+        sample = "Hey Jarvis" if waking and fixture is not None else fixture
+        return await speech("wake" if waking else "dictate", ready, fixture=sample, **options)
+
+    rest = ""
+    if kind != "direct":
+        wake = await capture(True)
         if wake.get("no_speech") is True:
             emit("notice", NO_SPEECH)
             return
-        woken, rest = whisper.split_wake(recognized(wake, whisper.WAKE_CONFIDENCE))
-        if not recognized(wake, whisper.CONFIDENCE):
-            rest = ""  # Confident enough to wake, not to stand as the question.
-    else:
-        rest = ""
-        wake = await speech(
-            "wake", lambda: emit("stage", "wake"), fixture=None if fixture is None else "Hey Jarvis"
-        )
-        woken = recognized(wake, WAKE_CONFIDENCE).casefold() in WAKE
-    if not woken:
-        emit("notice", "Wake phrase not recognized.")
-        return
+        if local:
+            woken, rest = whisper.split_wake(recognized(wake, whisper.WAKE_CONFIDENCE))
+            if not recognized(wake, whisper.CONFIDENCE):
+                rest = ""
+        else:
+            woken = recognized(wake, WAKE_CONFIDENCE).casefold() in WAKE
+        if not woken:
+            preview(wake)
+            emit(
+                "notice",
+                "Say Hey Jarvis after the prompt or turn off the wake phrase."
+                if interactive
+                else "Wake phrase not recognized.",
+            )
+            return
     if rest:
         result, threshold = {"text": rest, "confidence": 1}, 1
-    elif fixture is None and dictate is not None:
-        emit("stage", "opening")
-        result = await dictate(
-            lambda: emit("stage", "listening"), lambda: emit("stage", "transcribing")
-        )
+    else:
+        result = await capture(False)
         if result.get("no_speech") is True:
             emit("notice", NO_SPEECH)
             return
-        threshold = whisper.CONFIDENCE
-    else:
-        emit("stage", "opening")
-        result = await speech("dictate", lambda: emit("stage", "listening"), fixture=fixture)
-        threshold = 0.5
+        threshold = whisper.CONFIDENCE if local else 0.5
     heard = clean(recognized(result, threshold), QUESTION_CHARS)
     if not heard:
+        preview(result)
         emit("notice", "Nothing clear was heard.")
         return
     command = command_of(heard)
@@ -137,6 +171,7 @@ async def turn(
     if not command:
         emit("question", heard)
         return
+    preview(result)
     answer = reply(command, datetime.now())
     emit("reply", answer)
     mode = "speak" if fixture is None else "render"
@@ -159,7 +194,7 @@ async def serve(
     kind, text = parse(source.readline(REQUEST_BYTES))
     # On Windows the first NumPy DLL load can stall while another thread
     # blocks on stdin. Import before the watcher, then hash under cancellation.
-    use_whisper = select_engine and kind == "listen" and whisper.load_runtime()
+    use_whisper = select_engine and kind in {"listen", "direct", "wake"} and whisper.load_runtime()
 
     def emit(event: str, value: str) -> None:
         sink.write(f"{event} {value}\n".encode())

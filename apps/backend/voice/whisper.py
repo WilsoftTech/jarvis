@@ -38,7 +38,7 @@ CHUNK = RATE // 10  # samples per 100 ms buffer
 WAIT_SECONDS = 8  # matches the Windows dictation read
 MAX_SECONDS = 15
 SILENCE_CHUNKS = 10  # one second of quiet ends the read
-PREROLL_CHUNKS = 3
+PREROLL_CHUNKS = 7
 STALL_SECONDS = 1.0  # a 100 ms buffer this late means the device stopped (sleep, unplugged)
 MIN_SPEECH_CHUNKS = 3  # a click, cough or chime shorter than 0.3 s is not an utterance
 MIN_LEVEL = 100  # RMS of 16-bit samples, still subject to the room noise threshold
@@ -149,17 +149,21 @@ def endpoint(
 ) -> bytes:
     """Collect one utterance: wait for speech, then stop after `silence` quiet buffers.
 
-    The threshold adapts to the quietest buffer heard so far, so a steady room noise
+    Estimate a rolling quiet floor before speech, ignoring a single low outlier. Room noise
     does not count as speech, and a short burst followed by quiet is dropped while the
     read keeps waiting. Returns empty bytes when nobody spoke in time.
     """
+    background: list[float] = []
     floor = math.inf
     kept: list[bytes] = []
     spoken = quiet = loud_total = 0
     for count, (rms, chunk) in enumerate(levels, start=1):
         if stop.is_set():
             raise asyncio.CancelledError
-        floor = min(floor, rms)
+        if not spoken:
+            background = background[-19:] + [rms]
+            ordered = sorted(background)
+            floor = ordered[1 if len(ordered) >= 4 else 0]
         loud = rms >= max(MIN_LEVEL, floor * 3)
         audible = rms >= max(CONTINUE_LEVEL, floor * 2)
         kept.append(chunk)
@@ -357,7 +361,11 @@ def _load():
 
 
 async def dictate(
-    listening: Callable[[], None], transcribing: Callable[[], None], *, wake: bool = False
+    listening: Callable[[], None],
+    transcribing: Callable[[], None],
+    *,
+    wake: bool = False,
+    on_level: Callable[[int], None] | None = None,
 ) -> dict:
     """One utterance from the default microphone, transcribed by the local model.
 
@@ -371,9 +379,18 @@ async def dictate(
         def read() -> bytes:
             with microphone(stop) as chunks:
                 loop.call_soon_threadsafe(listening)
+
+                def metered() -> Iterator[tuple[float, bytes]]:
+                    for rms, chunk in chunks:
+                        if on_level is not None:
+                            # Compress 16-bit RMS so even quiet speech moves the meter.
+                            level_percent = min(100, round(100 * math.sqrt(rms / 8192)))
+                            loop.call_soon_threadsafe(on_level, level_percent)
+                        yield rms, chunk
+
                 if wake:
-                    return endpoint(chunks, stop, WAKE_SECONDS * 10, WAKE_SILENCE_CHUNKS)
-                return endpoint(chunks, stop)
+                    return endpoint(metered(), stop, WAKE_SECONDS * 10, WAKE_SILENCE_CHUNKS)
+                return endpoint(metered(), stop)
 
         # Wall-clock bound as well: the endpoint counts buffers, not time.
         async with asyncio.timeout(WAIT_SECONDS + MAX_SECONDS + 5):

@@ -64,7 +64,9 @@ def quiet_chunks(pcm: bytes) -> list[tuple[float, bytes]]:
     return result + [(0.0, bytes(frame))] * whisper.SILENCE_CHUNKS
 
 
-async def synthetic_listen(chunks: list[tuple[float, bytes]]) -> list[bytes]:
+async def synthetic_listen(
+    chunks: list[tuple[float, bytes]], *, request: bytes = b"listen\n"
+) -> list[bytes]:
     """Run the installed worker with a synthetic cancellation stream and no device access."""
 
     @contextmanager
@@ -90,7 +92,7 @@ async def synthetic_listen(chunks: list[tuple[float, bytes]]) -> list[bytes]:
     sink = io.BytesIO()
     with patch.object(whisper, "microphone", capture):
         try:
-            await pipe.serve(Request(b"listen\n"), sink, forbidden, select_engine=True)
+            await pipe.serve(Request(request), sink, forbidden, select_engine=True)
         finally:
             finished.set()
     return sink.getvalue().splitlines()

@@ -13,12 +13,19 @@ class SpeechError(Exception):
 
 
 async def operate(
-    mode: str, ready: Callable[[], None], *, text: str = "", fixture: str | None = None
+    mode: str,
+    ready: Callable[[], None],
+    *,
+    text: str = "",
+    fixture: str | None = None,
+    on_level: Callable[[int], None] | None = None,
 ) -> dict:
     if mode not in {"wake", "command", "dictate", "speak", "render"}:
         raise ValueError("Unknown operation")
     request = {"mode": mode, "text": text}
     if mode in {"wake", "command", "dictate"}:
+        if on_level is not None:
+            request["meter"] = True
         request.update(input="microphone" if fixture is None else "fixture", text=fixture or "")
     shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     script = Path(__file__).with_name("speech.ps1")
@@ -49,6 +56,12 @@ async def operate(
                 raise SpeechError
             ready()
             result = json.loads(await child.stdout.readline())
+            while isinstance(result, dict) and "level" in result:
+                value = result["level"]
+                if on_level is None or type(value) is not int or not 0 <= value <= 100:
+                    raise SpeechError
+                on_level(value)
+                result = json.loads(await child.stdout.readline())
             if await child.wait() or type(result) is not dict:
                 raise SpeechError
             return result

@@ -211,6 +211,7 @@ def run_states(browser: Browser, out: Path, checks: Checks) -> None:
             checks.check(f"{size[0]}x{size[1]} {name} fits the window", ok, issues)
             page.screenshot(path=out / f"{size[0]}x{size[1]}-{name}.png")
         check_dictation(page, size, out, checks)
+        check_talk(page, size, out, checks)
         page.close()
 
 
@@ -281,6 +282,41 @@ def check_dictation(page: Page, size: tuple[int, int], out: Path, checks: Checks
         page.evaluate(
             "() => !window.__host.calls.some(([cmd]) => ['propose','act','decide','step','listen'].includes(cmd))"
         ),
+    )
+
+
+def check_talk(page: Page, size: tuple[int, int], out: Path, checks: Checks) -> None:
+    label = f"{size[0]}x{size[1]} Talk"
+    toggle = page.get_by_label("Require “Hey Jarvis”")
+    for wake in (False, True):
+        if wake:
+            toggle.check()
+        page.locator("footer .mic").click()
+        stage = "wake" if wake else "listening"
+        set_host(page, {"voice": [stage, 16, "", "", False, 39, ""]})
+        checks.check(
+            f"{label} {stage} level",
+            toggle.is_disabled()
+            and page.locator("meter").evaluate("m => m.value === 39 && m.offsetHeight > 0")
+            and fits(page)[0],
+        )
+        page.screenshot(path=out / f"{size[0]}x{size[1]}-{stage}-meter.png")
+        set_host(page, {"voice": ["off", 16, "notice", "Try again", False, None, "x" * 96]})
+        checks.check(
+            f"{label} preview only",
+            page.locator(".preview").is_visible()
+            and not page.locator("meter").count()
+            and not page.locator("form input").input_value()
+            and fits(page)[0],
+        )
+        set_host(page, {})
+        checks.check(f"{label} preview cleared", not page.locator(".preview").count())
+    checks.check(
+        f"{label} direct by default, optional wake",
+        page.evaluate(
+            "() => window.__host.calls.filter(([cmd])=>cmd==='listen').map(([,args])=>args.wake)"
+        )
+        == [False, True],
     )
 
 

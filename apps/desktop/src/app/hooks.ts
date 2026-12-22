@@ -26,7 +26,7 @@ interface Handlers {
   hid(): void;
 }
 
-const same = <T extends readonly unknown[]>(a: T, b: T) => a.every((v, i) => v === b[i]);
+const same = <T extends readonly unknown[]>(a: T, b: T) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 export function useHost(handlers: Handlers): [HostState, (s: Snapshot) => void, (f: (h: Hearing) => Hearing) => void] {
   const [snapshot, setSnapshot] = useState<Snapshot>(["ready", 0, ""]);
