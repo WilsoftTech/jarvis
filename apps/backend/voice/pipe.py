@@ -30,7 +30,7 @@ from pathlib import Path
 from threading import Thread
 from typing import BinaryIO, Protocol
 
-from .. import emergency
+from .. import emergency, eyes
 from . import whisper
 from .session import WAKE_CONFIDENCE, ask, asks_local_time, recognized, reply
 from .windows import SpeechError, operate
@@ -41,6 +41,11 @@ SPOKEN_CHARS = 320
 WAKE = {"jarvis", "hey jarvis"}
 COMMANDS = {"hello", "what is the date", "help", "cancel"}
 NO_SPEECH = "No speech detected. Check the input volume and speak after the mic prompt."
+# Within the host's looking deadline. Capture is about 3 seconds of this.
+LOOK_SECONDS = 110
+LOOK_FAILED = (
+    "I couldn't look at that window. Bring it to the front, or check Ollama, and try again."
+)
 
 
 class Dictate(Protocol):
@@ -80,6 +85,17 @@ def command_of(heard: str) -> str:
     return words if words in COMMANDS else ""
 
 
+def spoken(generated: str) -> str:
+    """One printable line within both the speaker and host byte limits."""
+    answer = clean(generated, SPOKEN_CHARS + 1)
+    if not answer:
+        raise SpeechError
+    if len(answer) > SPOKEN_CHARS or len(answer.encode()) > 1024:
+        prefix = answer[: SPOKEN_CHARS - 1].encode()[:1021].decode(errors="ignore")
+        answer = (prefix.rpartition(" ")[0] or prefix) + "…"
+    return answer
+
+
 def parse(line: bytes) -> tuple[str, str]:
     if not line.endswith(b"\n") or len(line) > REQUEST_BYTES:
         raise ValueError
@@ -99,6 +115,7 @@ async def turn(
     dictate: Dictate | None = None,
     *,
     model: Callable[[str], Awaitable[str]] = ask,
+    look: Callable[[str], Awaitable[str]] = eyes.look,
 ) -> None:
     if kind in {"speak", "render"}:
         words = clean(text, SPOKEN_CHARS)
@@ -180,22 +197,27 @@ async def turn(
     if command == "cancel":
         emit("notice", "Cancelled.")
         return
+    question = eyes.asks_to_look(heard) if interactive and not command else None
+    mode = "speak" if fixture is None else "render"
     if command:
         answer = reply(command, datetime.now())
+    elif question is not None:
+        # Vision is slow on a CPU, so say so first. The host allows the looking stage longer.
+        await turn(mode, eyes.NOTICE, emit, speech)
+        emit("stage", "looking")
+        try:
+            async with asyncio.timeout(LOOK_SECONDS):
+                answer = spoken(await look(question))
+        except (eyes.LookUnavailable, SpeechError, TimeoutError):
+            emit("notice", LOOK_FAILED)
+            return
     elif interactive:
         # The desktop job bounds the whole mic-off processing stage to 30 seconds.
         if processing_started is None:
             processing()
         try:
             async with asyncio.timeout_at(processing_started + 27):
-                generated = await model(heard)
-            # Keep one printable line within both the speaker and host byte limits.
-            answer = clean(generated, SPOKEN_CHARS + 1)
-            if not answer:
-                raise SpeechError
-            if len(answer) > SPOKEN_CHARS or len(answer.encode()) > 1024:
-                prefix = answer[: SPOKEN_CHARS - 1].encode()[:1021].decode(errors="ignore")
-                answer = (prefix.rpartition(" ")[0] or prefix) + "…"
+                answer = spoken(await model(heard))
         except (SpeechError, TimeoutError):
             emit("notice", "No local answer. Check Ollama or try a shorter question.")
             return
@@ -204,9 +226,8 @@ async def turn(
         return
     preview(result)
     emit("reply", answer)
-    mode = "speak" if fixture is None else "render"
-    spoken = await speech(mode, lambda: emit("stage", "speaking"), text=answer)
-    if spoken.get("done") is not True:
+    played = await speech(mode, lambda: emit("stage", "speaking"), text=answer)
+    if played.get("done") is not True:
         raise SpeechError
 
 

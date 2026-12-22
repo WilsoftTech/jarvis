@@ -140,3 +140,30 @@ def test_local_protocol(mode):
             asyncio.run(model.generate("test"))
     if mode in {"missing", "remote", "redirect"}:
         assert calls == ["/api/tags"]
+
+
+def test_one_image_gets_a_larger_context_and_is_never_combined_with_reasoning():
+    bodies = []
+
+    def handle(request):
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [{"name": MODEL, "digest": MODEL_DIGEST}]})
+        bodies.append(json.loads(request.content))
+        done = {
+            "model": MODEL,
+            "response": "ok",
+            "done": True,
+            "done_reason": "stop",
+            "eval_count": 1,
+        }
+        return httpx.Response(200, text=json.dumps(done))
+
+    model = Ollama(transport=httpx.MockTransport(handle))
+    assert asyncio.run(model.generate("What is shown?", image="aW1n")).text == "ok"
+    assert bodies[-1]["images"] == ["aW1n"] and bodies[-1]["options"]["num_ctx"] == 4096
+    asyncio.run(model.generate("Plain question"))
+    assert "images" not in bodies[-1] and bodies[-1]["options"]["num_ctx"] == 2048
+    for image, reasoning in [("", False), ("x" * 4_000_001, False), ("é", False), ("aW1n", True)]:
+        with pytest.raises(ValueError):
+            asyncio.run(model.generate("q", image=image, reasoning=reasoning))
+    assert len(bodies) == 2

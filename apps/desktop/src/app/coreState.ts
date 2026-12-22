@@ -34,7 +34,7 @@ export function deriveCore(input: CoreInput): CoreState {
   if (phase === "review" || reviewing > 0) return "awaiting_approval";
   if (stage === "speaking") return "speaking";
   if (stage === "opening" || stage === "wake" || stage === "listening") return "listening";
-  if (stage === "transcribing") return "thinking";
+  if (stage === "transcribing" || stage === "looking") return "thinking";
   if (taskStage === "planning") return "thinking";
   if (taskStage === "running" || taskStage === "closing") return "executing";
   if (phase === "running") return "thinking";

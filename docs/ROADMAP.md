@@ -1,6 +1,6 @@
 # JARVIS engineering roadmap
 
-**35 phases · 35 implementations complete**
+**36 phases · 36 implementations complete**
 
 Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately.
 
@@ -41,6 +41,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [33 · Protect typed drafts during Talk](phases/phase-33.md) | 100% complete | Both draft choices, editing, stop and hidden-panel handling passed in Edge at both sizes. Development build only. Physical dictation and packaging remain open. |
 | [34 · Windows draft protection release](phases/phase-34.md) | 100% complete | Test-signed 1.1.4 passed 71/71 Sandbox checks with 1.1.3 rollback. Both choices passed in a separate native test with generated speech. Physical dictation and independent approval remain open. |
 | [35 · Direct Talk](phases/phase-35.md) | 100% complete | Direct spoken local answers, optional wake phrase, opt-in hands-free listening, input levels and temporary recognition feedback. Generated speech and desktop checks. Physical microphone verification remains open. |
+| [36 · Eyes](phases/phase-36.md) | 100% complete | Look at the window in use when asked, by voice or typed question, with local Qwen3-VL. A controlled Notepad capture was read correctly in about a minute on battery. Multi-monitor, high-DPI and physical microphone use remain open. |
 
 ## Proposals
 

@@ -607,3 +607,56 @@ def test_only_standby_renews_its_deadline_while_waiting(monkeypatch, mode):
         # Other modes never read past a waiting line, so it cannot renew their deadline.
         assert asyncio.run(work) == {"waiting": True}
         assert len(readies) == 1
+
+
+@pytest.mark.parametrize("kind", ["direct", "wake"])
+def test_spoken_look_announces_shows_looking_and_answers_aloud(kind):
+    events, asked = [], []
+
+    async def look(question):
+        asked.append(question)
+        return "A text editor.\nquestion injected"
+
+    async def model(prompt):
+        pytest.fail("a look never uses the text-only model")
+
+    speech = HandsFree(["Look at my screen and tell me what app this is"])
+    speech.standby = "unused"
+    original = speech.__call__
+
+    async def with_wake(mode, ready, **options):
+        if mode == "wake":
+            speech.calls.append((mode, "", None))
+            ready()
+            return {"text": "Hey Jarvis", "confidence": 0.9}
+        return await original(mode, ready, **options)
+
+    work = turn(kind, "", lambda *e: events.append(e), with_wake, model=model, look=look)
+    asyncio.run(work)
+    assert asked == ["What app this is?"]
+    spoken = [t for m, t, _ in speech.calls if m == "speak"]
+    assert spoken == [pipe.eyes.NOTICE, "A text editor. question injected"]
+    stages = [v for e, v in events if e == "stage"]
+    assert stages.index("looking") > stages.index("speaking")
+    assert stages[-1] == "speaking"
+    assert ("reply", "A text editor. question injected") in events
+    assert all(e != "question" for e, _ in events)
+
+
+@pytest.mark.parametrize("error", [pipe.eyes.LookUnavailable, TimeoutError, SpeechError])
+def test_failed_look_ends_with_one_safe_notice(error):
+    async def look(question):
+        raise error("private window title")
+
+    events = []
+    speech = HandsFree(["what's on my screen"])
+    asyncio.run(turn("direct", "", lambda *e: events.append(e), speech, look=look))
+    assert events[-1] == ("notice", pipe.LOOK_FAILED)
+    assert "private" not in str(events)
+    assert [t for m, t, _ in speech.calls if m == "speak"] == [pipe.eyes.NOTICE]
+
+
+def test_legacy_dictation_never_looks():
+    # Legacy listen returns the phrase for review; only Talk turns may look.
+    events = run("listen", "", FakeSpeech(heard="look at my screen"))
+    assert events[-1] == ("question", "look at my screen")

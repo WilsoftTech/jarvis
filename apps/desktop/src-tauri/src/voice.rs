@@ -24,6 +24,7 @@ pub enum Stage {
     Wake,
     Listening,
     Transcribing,
+    Looking,
     Speaking,
     Closing,
 }
@@ -36,6 +37,7 @@ impl Stage {
             Stage::Wake => "wake",
             Stage::Listening => "listening",
             Stage::Transcribing => "transcribing",
+            Stage::Looking => "looking",
             Stage::Speaking => "speaking",
             Stage::Closing => "closing",
         }
@@ -65,7 +67,7 @@ pub fn parse(line: &str) -> Option<(&'static str, &str)> {
     }
     let event = match event {
         "stage" => {
-            return ["opening", "wake", "listening", "transcribing", "speaking"]
+            return ["opening", "wake", "listening", "transcribing", "looking", "speaking"]
                 .into_iter()
                 .find(|s| *s == value)
                 .map(|s| ("stage", s))
@@ -190,6 +192,7 @@ impl Voice {
                     "wake" => Stage::Wake,
                     "listening" => Stage::Listening,
                     "transcribing" => Stage::Transcribing,
+                    "looking" => Stage::Looking,
                     "speaking" => Stage::Speaking,
                     _ => Stage::Opening,
                 })
@@ -205,7 +208,7 @@ impl Voice {
                     && self.preview.is_empty()
                     && matches!(
                         self.stage(),
-                        Stage::Wake | Stage::Listening | Stage::Transcribing
+                        Stage::Wake | Stage::Listening | Stage::Transcribing | Stage::Looking
                     ) =>
             {
                 self.preview = value.to_owned();
@@ -244,6 +247,7 @@ impl Voice {
                 Stage::Transcribing => {
                     "Transcription stopped. Press Talk for a shorter question or type it instead."
                 }
+                Stage::Looking => "Looking stopped. Bring the window to the front and try again.",
                 Stage::Speaking => {
                     "Playback stopped. Check your Windows speaker output and volume."
                 }
@@ -302,6 +306,7 @@ mod tests {
             ("wake", "microphone"),
             ("listening", "microphone"),
             ("transcribing", "shorter question"),
+            ("looking", "window"),
             ("speaking", "speaker"),
         ] {
             let id = v.begin(|_| Some(pipe())).unwrap();
@@ -447,6 +452,28 @@ mod tests {
         assert_eq!(v.snapshot().0, "transcribing");
         v.mute();
         assert_eq!(v.snapshot().0, "closing");
+    }
+
+    #[test]
+    fn a_look_shows_looking_and_keeps_its_preview_and_reply() {
+        let mut v = Voice::default();
+        let id = v.begin(|_| Some(pipe())).unwrap();
+        for line in [
+            "stage listening",
+            "stage transcribing",
+            "stage speaking",
+            "stage looking",
+        ] {
+            v.update(id, line);
+        }
+        assert_eq!(v.snapshot().0, "looking");
+        v.update(id, "heard look at my screen");
+        v.update(id, "reply A text editor.");
+        v.update(id, "stage speaking");
+        v.ended(id, true);
+        let snapshot = v.snapshot();
+        assert_eq!((snapshot.2, snapshot.3.as_str()), ("reply", "A text editor."));
+        assert_eq!(snapshot.6, "look at my screen");
     }
 
     #[test]

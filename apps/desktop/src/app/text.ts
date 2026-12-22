@@ -14,12 +14,13 @@ export const voiceCue: Partial<Record<Stage, [string, string]>> = {
   wake: ["Say “Hey Jarvis”", "Wait for “Speak now” before asking your question."],
   listening: ["Speak now", "Ask your question."],
   transcribing: ["Processing…", "Microphone off. Preparing a local answer."],
+  looking: ["Looking at your window…", "This takes about a minute. The image stays on this PC and is not kept."],
   speaking: ["Speaking…", "Mute stops playback."],
 };
 
 export const mic: Record<Stage, string> = {
   off: "Mic off", opening: "Opening…", wake: "Mic on",
-  listening: "Mic on", transcribing: "Mic off", speaking: "Speaking", closing: "Closing…",
+  listening: "Mic on", transcribing: "Mic off", looking: "Mic off · Looking", speaking: "Speaking", closing: "Closing…",
 };
 
 /** Step marks and words: state is never carried by colour alone. */

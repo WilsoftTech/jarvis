@@ -10,6 +10,10 @@ Opt-in hands-free mode is a third fixed request, `handsfree`, started only from 
 
 Talk and the approved desktop question worker share a whole-question matcher for local time. Talk speaks a matched clock answer directly. An approved typed or edited clock question bypasses generation and follows the existing spoken-reply preference. Other questions follow the original input channel, spoken or typed.
 
+## Looking at a window
+
+A fixed phrase routes a Talk, hands-free or approved typed question to `apps.backend.eyes`. A PowerShell child captures the window in use in memory, skipping every ancestor process. Python checks the PNG and sends it once to the pinned model with a vision system text. Voice turns speak a notice, emit a `looking` stage and allow 110 seconds. The host gives that stage 120 seconds and the whole turn 240. See [ADR 041](docs/decisions/ADR-041.md).
+
 ## Dictation and the local editor
 
 The desktop view keeps editable text and at most one pending transcript

@@ -60,6 +60,7 @@ STATES: list[tuple[str, dict[str, Any], str]] = [
     ("listening", {"voice": ["listening", 1, "", "", False]}, "Listening"),
     ("speaking", {"voice": ["speaking", 1, "", "", True]}, "Speaking"),
     ("transcribing", {"voice": ["transcribing", 1, "", "", False]}, "Processing"),
+    ("looking", {"voice": ["looking", 1, "", "", False]}, "Processing"),
     (
         "transcription_failure",
         {

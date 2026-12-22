@@ -70,14 +70,17 @@ pub fn attach(child: &mut Child) -> Option<OwnedHandle> {
     job
 }
 
-fn expired(stage: Stage, elapsed: Duration, total: Duration) -> bool {
+// A turn that looked at a window may run longer overall: vision is slow on a CPU.
+fn expired(stage: Stage, elapsed: Duration, total: Duration, looked: bool) -> bool {
     let seconds = match stage {
         Stage::Off | Stage::Closing => return true,
         Stage::Opening => 18,
         Stage::Wake | Stage::Listening | Stage::Transcribing => 30,
         Stage::Speaking => 40,
+        Stage::Looking => 120,
     };
-    elapsed >= Duration::from_secs(seconds) || total >= Duration::from_secs(120)
+    let cap = if looked { 240 } else { 120 };
+    elapsed >= Duration::from_secs(seconds) || total >= Duration::from_secs(cap)
 }
 
 pub fn supervise(
@@ -88,6 +91,7 @@ pub fn supervise(
     let mut start = Instant::now();
     let mut since = start;
     let mut last = Stage::Opening;
+    let mut looked = false;
     loop {
         match child.try_wait() {
             Ok(Some(status)) => return status.success(),
@@ -99,12 +103,14 @@ pub fn supervise(
         if let Some(beat) = standby.filter(|t| *t > start) {
             start = beat;
             since = beat;
+            looked = false;
         }
         if current != last {
             last = current;
             since = Instant::now();
         }
-        if expired(current, since.elapsed(), start.elapsed()) {
+        looked |= current == Stage::Looking;
+        if expired(current, since.elapsed(), start.elapsed(), looked) {
             break;
         }
         thread::sleep(Duration::from_millis(15));
@@ -158,16 +164,29 @@ mod tests {
             assert!(!expired(
                 stage,
                 Duration::from_secs(limit - 1),
-                Duration::from_secs(119)
+                Duration::from_secs(119),
+                false
             ));
             assert!(expired(
                 stage,
                 Duration::from_secs(limit),
-                Duration::from_secs(limit)
+                Duration::from_secs(limit),
+                false
             ));
-            assert!(expired(stage, Duration::ZERO, Duration::from_secs(120)));
+            assert!(expired(stage, Duration::ZERO, Duration::from_secs(120), false));
         }
-        assert!(expired(Stage::Closing, Duration::ZERO, Duration::ZERO));
+        assert!(expired(Stage::Closing, Duration::ZERO, Duration::ZERO, false));
+    }
+
+    #[test]
+    fn only_a_turn_that_looked_gets_the_longer_limits() {
+        let s = Duration::from_secs;
+        assert!(!expired(Stage::Looking, s(119), s(200), true));
+        assert!(expired(Stage::Looking, s(120), s(120), true));
+        assert!(expired(Stage::Speaking, s(0), s(240), true));
+        assert!(!expired(Stage::Speaking, s(10), s(200), true));
+        // Without a looking stage the usual 120-second total still applies.
+        assert!(expired(Stage::Speaking, s(10), s(120), false));
     }
 
     #[test]

@@ -19,6 +19,10 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 36 - Ask JARVIS to look
+
+Say or type “Look at my screen” or “Look at my screen and tell me what the error says”. JARVIS captures the window you are using once, in memory, and asks the local model about it. It skips its own panel. On this hardware an answer takes about a minute. See the [Phase 36 guide](docs/phases/phase-36.md).
+
 ## Phase 35 - Talk without a wake phrase
 
 Press **Talk**, wait for **Speak now**, and ask your question. The meter shows the input level during capture. Talk sends a recognized question directly to local Qwen and speaks the reply. No review is needed. It leaves typed drafts alone. Use **Mute** to stop. For the old two-step flow, enable **Require “Hey Jarvis”** for this session. The [Phase 35 guide](docs/phases/phase-35.md) covers recognition feedback and troubleshooting. This change is in the development build.

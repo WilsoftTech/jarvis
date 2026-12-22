@@ -14,6 +14,9 @@ MAX_PROMPT_BYTES = 1024
 MAX_OUTPUT_TOKENS = 256
 REASONING_TOKENS = 768
 DEADLINE_SECONDS = 90
+# One window image per request. Ollama turns any image into about 1,050 tokens.
+MAX_IMAGE_BYTES = 4_000_000
+IMAGE_DEADLINE_SECONDS = 120
 
 
 class ModelUnavailable(Exception):
@@ -59,21 +62,30 @@ class Ollama:
         system: str = SYSTEM,
         schema: dict | None = None,
         max_tokens: int = MAX_OUTPUT_TOKENS,
+        image: str | None = None,
     ) -> Answer:
-        """schema constrains the reply to JSON. A caller's system text replaces the default."""
+        """schema constrains the reply to JSON. A caller's system text replaces the default.
+
+        image is one base64 PNG captured in memory. It gets a larger context and deadline.
+        """
         validate_prompt(prompt)
         if not 0 < max_tokens <= 1024 or len(system.encode("utf-8")) > 4096:
             raise ValueError("Unsupported generation limits")
+        if image is not None and (
+            not image or len(image) > MAX_IMAGE_BYTES or not image.isascii() or reasoning
+        ):
+            raise ValueError("Unsupported image")
+        deadline = DEADLINE_SECONDS if image is None else IMAGE_DEADLINE_SECONDS
         started = perf_counter()
         try:
             async with (
-                asyncio.timeout(DEADLINE_SECONDS),
+                asyncio.timeout(deadline),
                 httpx.AsyncClient(
                     base_url="http://127.0.0.1:11434",
                     trust_env=False,
                     follow_redirects=False,
                     transport=self.transport,
-                    timeout=httpx.Timeout(DEADLINE_SECONDS, connect=3),
+                    timeout=httpx.Timeout(deadline, connect=3),
                 ) as client,
             ):
                 # Check the known local artifact before transmitting the prompt.
@@ -92,13 +104,15 @@ class Ollama:
                     # Reasoning requests keep their larger answer budget instead.
                     "system": system,
                     "options": {
-                        "num_ctx": 2048,
+                        "num_ctx": 2048 if image is None else 4096,
                         "temperature": 0,
                         "num_predict": REASONING_TOKENS if reasoning else max_tokens,
                     },
                 }
                 if schema is not None:
                     payload["format"] = schema
+                if image is not None:
+                    payload["images"] = [image]
                 async with client.stream("POST", "/api/generate", json=payload) as response:
                     response.raise_for_status()
                     parts = []
