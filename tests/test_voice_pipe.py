@@ -2,6 +2,7 @@
 
 import asyncio
 import io
+import json
 import os
 from contextlib import contextmanager
 from threading import Event
@@ -9,7 +10,7 @@ from threading import Event
 import pytest
 
 from apps.backend import emergency
-from apps.backend.voice import pipe, whisper
+from apps.backend.voice import pipe, whisper, windows
 from apps.backend.voice.pipe import clean, command_of, parse, serve, turn
 from apps.backend.voice.windows import SpeechError
 
@@ -428,3 +429,181 @@ def test_mute_cancels_generation_before_playback(tmp_path):
         ]
 
     asyncio.run(exercise())
+
+
+class HandsFree:
+    """Scripted standby reads and utterances. Raises once the script runs out."""
+
+    def __init__(self, utterances, standby="Hey Jarvis", confidence=0.9):
+        self.utterances = list(utterances)
+        self.standby, self.confidence = standby, confidence
+        self.calls = []
+
+    async def __call__(self, mode, ready, *, text="", fixture=None, on_level=None):
+        self.calls.append((mode, text, fixture))
+        ready()
+        if on_level is not None:
+            on_level(40)
+        if mode == "speak":
+            return {"done": True}
+        if mode == "standby":
+            return {"text": self.standby, "confidence": self.confidence}
+        if mode == "dictate" and self.utterances:
+            return {"text": self.utterances.pop(0), "confidence": 0.9}
+        raise AssertionError(f"unexpected {mode}")
+
+
+def run_handsfree(speech, model):
+    events = []
+    asyncio.run(pipe.handsfree(lambda *e: events.append(e), speech, None, model))
+    return events
+
+
+def test_handsfree_rearms_after_each_answer_until_stop_listening():
+    prompts = []
+
+    async def model(prompt):
+        prompts.append(prompt)
+        return "There are 7 days in a week."
+
+    speech = HandsFree(["How many days are in a week", "  ", "Stop listening."])
+    events = run_handsfree(speech, model)
+    assert prompts == ["How many days are in a week"]
+    assert [(m, t) for m, t, _ in speech.calls] == [
+        ("standby", ""),
+        ("speak", "Yes?"),
+        ("dictate", ""),
+        ("speak", "There are 7 days in a week."),
+        ("standby", ""),
+        ("speak", "Yes?"),
+        ("dictate", ""),
+        ("speak", "Nothing clear was heard."),
+        ("standby", ""),
+        ("speak", "Yes?"),
+        ("dictate", ""),
+        ("speak", "Hands-free is off."),
+    ]
+    # The host closes a hands-free session on any content event: only stages leave.
+    assert {event for event, _ in events} == {"stage"}
+    assert "private" not in str(events) and "7 days" not in str(events)
+
+
+def test_handsfree_cancel_rearms_silently_and_commands_stay_local():
+    async def model(prompt):
+        pytest.fail("fixed commands and cancel never reach the model")
+
+    speech = HandsFree(["Cancel.", "What time is it?", "stop listening"])
+    run_handsfree(speech, model)
+    spoken = [t for m, t, _ in speech.calls if m == "speak"]
+    assert spoken[:2] == ["Yes?", "Yes?"]
+    assert spoken[-1] == "Hands-free is off."
+    assert "Cancelled." not in spoken
+
+
+@pytest.mark.parametrize("standby,confidence", [("Jarvis", 0.9), ("Hey Jarvis", 0.5), ("", 0)])
+def test_handsfree_fails_closed_without_a_confident_wake_phrase(standby, confidence):
+    async def model(prompt):
+        pytest.fail("no wake, no prompt")
+
+    speech = HandsFree([], standby, confidence)
+    with pytest.raises(SpeechError):
+        run_handsfree(speech, model)
+    assert [m for m, *_ in speech.calls] == ["standby"]
+
+
+def test_handsfree_is_a_bare_request_and_capture_kinds_only():
+    assert parse(b"handsfree\n") == ("handsfree", "")
+    with pytest.raises(ValueError):
+        parse(b"handsfree now\n")
+    # A single turn never matches "stop listening" outside hands-free.
+    events = []
+
+    async def model(prompt):
+        return "Okay."
+
+    work = turn(
+        "direct", "", lambda *e: events.append(e), HandsFree(["stop listening"]), model=model
+    )
+    asyncio.run(work)
+    assert ("notice", "Hands-free is off.") not in events
+    assert events[-2] == ("reply", "Okay.")
+
+
+def test_closing_stdin_cancels_handsfree_standby_and_writes_stages_only(tmp_path):
+    async def exercise():
+        waiting = asyncio.Event()
+
+        class Standby(FakeSpeech):
+            async def __call__(self, mode, ready, *, text="", fixture=None):
+                assert mode == "standby"
+                ready()
+                waiting.set()
+                await asyncio.Event().wait()
+
+        sink = io.BytesIO()
+        with request_pipe() as (reader, writer):
+            writer.write(b"handsfree\n")
+            work = asyncio.create_task(serve(reader, sink, Standby(), tmp_path / "stop"))
+            await asyncio.wait_for(waiting.wait(), 2)
+            writer.close()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(work, 2)
+        assert sink.getvalue() == b"stage opening\nstage wake\n"
+
+    asyncio.run(exercise())
+
+
+class FakeChild:
+    """A speech child that prints scripted lines. Never a real process."""
+
+    def __init__(self, lines, delay=0.0):
+        self.returncode = None
+        self.stdin = self
+        self.lines, self.delay = [json.dumps(x).encode() + b"\n" for x in lines], delay
+        self.request = b""
+        self.stdout = self
+
+    def write(self, data):
+        self.request += data
+
+    async def drain(self):
+        pass
+
+    def close(self):
+        pass
+
+    async def readline(self):
+        await asyncio.sleep(self.delay)
+        return self.lines.pop(0) if self.lines else b""
+
+    async def wait(self):
+        self.returncode = 0 if self.returncode is None else self.returncode
+        return self.returncode
+
+    def kill(self):
+        self.returncode = 1
+
+
+@pytest.mark.parametrize("mode", ["standby", "wake"])
+def test_only_standby_renews_its_deadline_while_waiting(monkeypatch, mode):
+    lines = (
+        [{"ready": True}] + [{"waiting": True}] * 4 + [{"text": "Hey Jarvis", "confidence": 0.9}]
+    )
+    child = FakeChild(lines, delay=0.01)
+
+    async def spawn(*args, **kwargs):
+        assert "JARVIS_API_TOKEN" not in kwargs["env"]
+        return child
+
+    monkeypatch.setenv("SystemRoot", "C:/Windows")
+    monkeypatch.setattr(windows.asyncio, "create_subprocess_exec", spawn)
+    readies = []
+    work = windows.operate(mode, lambda: readies.append(1))
+    if mode == "standby":
+        assert asyncio.run(work) == {"text": "Hey Jarvis", "confidence": 0.9}
+        assert len(readies) == 5
+        assert json.loads(child.request) == {"mode": "standby", "text": "", "input": "microphone"}
+    else:
+        # Other modes never read past a waiting line, so it cannot renew their deadline.
+        assert asyncio.run(work) == {"waiting": True}
+        assert len(readies) == 1

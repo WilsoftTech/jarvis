@@ -45,7 +45,7 @@ export function App() {
     hid: () => { setStep(null); setDraft(emptyDraft); setError(""); setSettingsOpen(false); },
   });
   const { snapshot: [phase, id, text], hearing, task, connected, polled, hidden } = host;
-  const [stage, , heardKind, heardText, speakReplies, level, preview] = hearing;
+  const [stage, , heardKind, heardText, speakReplies, level, preview, handsfree = false] = hearing;
   const [taskStage, taskSerial, taskSteps, reviewing, outcome] = task;
   const tasking = taskStage !== "off" || taskSteps.length > 0 || outcome !== "";
   const tip = step !== null && phase === "ready" && !tasking ? guide[step] : null;
@@ -66,12 +66,13 @@ export function App() {
       if (starting) { endStartup(); return; }
       if (e.key !== "Escape") return;
       if (settingsOpen) { setSettingsOpen(false); settingsButton.current?.focus(); }
+      else if (handsfree) void invoke("mute");
       else if (step !== null) setStep(null);
       else { setDraft(emptyDraft); void invoke("dismiss"); }
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [step, starting, settingsOpen, endStartup]);
+  }, [step, starting, settingsOpen, endStartup, handsfree]);
 
   useEffect(() => {
     setArmed(null);
@@ -104,6 +105,15 @@ export function App() {
     setError("");
     try { if (!await invoke<boolean>("listen", { wake })) setError("The microphone is unavailable right now."); }
     catch { setError("Request failed. Check the desktop connection."); }
+  }
+  async function toggleHandsfree(on: boolean) {
+    closeSettings();
+    setStep(null);
+    setError("");
+    try {
+      if (!on) await invoke("mute");
+      else if (!await invoke<boolean>("handsfree")) setError("Hands-free could not start. Finish the current turn and try again.");
+    } catch { setError("Request failed. Check the desktop connection."); }
   }
   function closeSettings() { setSettingsOpen(false); settingsButton.current?.focus(); }
 
@@ -155,7 +165,7 @@ export function App() {
           <p>Choosing a draft only updates the text box.</p>
           <article tabIndex={0} aria-label="Dictated text">{pending}</article>
         </div> : cue ? <div key="voice" className="home" aria-live="polite" aria-atomic="true">
-          <h1>{cue[0]}</h1><p>{cue[1]}</p>
+          <h1>{cue[0]}</h1><p>{handsfree && stage === "wake" ? "Wait for “Yes?” before asking your question." : cue[1]}</p>
           {(stage === "listening" || stage === "wake") && level != null &&
             <meter aria-label="Microphone level" min={0} max={100} value={level}/>}
         </div> : view === "tour" && tip && step !== null ? <motion.div key="tour" className="tour" aria-live="polite" {...fade}>
@@ -190,7 +200,7 @@ export function App() {
       <div aria-live="polite" className="heard">
         {connected && !hidden && canAsk && preview && <div className="preview">Heard “{preview}”</div>}
         {heardKind === "reply" ? "JARVIS said: " : ""}{heardText}</div>}
-    {canAsk && <form onSubmit={e => { e.preventDefault(); if (canSend) void act("propose", { question: draft }); }}>
+    {canAsk && !handsfree && <form onSubmit={e => { e.preventDefault(); if (canSend) void act("propose", { question: draft }); }}>
       <input ref={editor} aria-label="Ask JARVIS" placeholder="Ask JARVIS…" spellCheck={false} autoComplete="off" maxLength={1024}
         value={draft} onChange={e => { const text = e.target.value; setDraft(current => ({ ...current, text })); }}/>
       <button hidden={live} className="primary" disabled={!canSend}>Review ↗</button>
@@ -208,7 +218,8 @@ export function App() {
     </div>}
     {tasking && !reviewing && taskStage !== "off" && <button className="wide" onClick={() => void invoke("end_task")}>Stop task</button>}
     {tasking && taskStage === "off" && <button className="primary wide" onClick={() => void invoke("end_task")}>Done</button>}
-    {canAsk && !choosing && <div className="voiceOptions">
+    {handsfree && <div className="handsfree" role="status">Hands-free on · Stays on in the tray</div>}
+    {canAsk && !choosing && !handsfree && <div className="voiceOptions">
       <label className="speakToggle"><input type="checkbox" checked={wake} disabled={live}
         onChange={e => setWake(e.target.checked)}/> Require “Hey Jarvis”</label>
       <label className="speakToggle"><input type="checkbox" checked={speakReplies} disabled={live}
@@ -230,7 +241,8 @@ export function App() {
     </footer>
     <AnimatePresence>
       {settingsOpen && <SettingsSheet key="settings" settings={settings} update={update} effective={effective}
-        graphics={graphics} onClose={closeSettings}/>}
+        handsfree={handsfree} canEnable={canAsk && !choosing && !live && connected && polled && !waiting}
+        toggleHandsfree={toggleHandsfree} graphics={graphics} onClose={closeSettings}/>}
     </AnimatePresence>
     <AnimatePresence>
       {starting && <Startup key="startup" checks={checks} ready={polled} onDone={endStartup}/>}

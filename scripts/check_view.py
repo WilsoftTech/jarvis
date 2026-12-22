@@ -34,7 +34,7 @@ window.__TAURI_INTERNALS__ = {invoke: async (cmd, args) => {
   const h = window.__host; h.calls.push([cmd, args ?? null]);
   if (h.fail) throw new Error("unavailable");
   if (cmd in h) return h[cmd];
-  return ["listen", "propose", "act", "step"].includes(cmd) ? true : null;
+  return ["listen", "handsfree", "propose", "act", "step"].includes(cmd) ? true : null;
 }};
 """
 
@@ -212,6 +212,7 @@ def run_states(browser: Browser, out: Path, checks: Checks) -> None:
             page.screenshot(path=out / f"{size[0]}x{size[1]}-{name}.png")
         check_dictation(page, size, out, checks)
         check_talk(page, size, out, checks)
+        check_handsfree(page, size, out, checks)
         page.close()
 
 
@@ -335,6 +336,37 @@ def check_talk(page: Page, size: tuple[int, int], out: Path, checks: Checks) -> 
             "() => window.__host.calls.filter(([cmd])=>cmd==='listen').map(([,args])=>args.wake)"
         )
         == [False, True],
+    )
+
+
+def check_handsfree(page: Page, size: tuple[int, int], out: Path, checks: Checks) -> None:
+    label = f"{size[0]}x{size[1]} hands-free"
+    page.get_by_label("Settings", exact=True).click()
+    toggle = page.get_by_label("Hands-free", exact=True)
+    checks.check(
+        f"{label} off on startup",
+        not toggle.is_checked()
+        and page.evaluate("() => !window.__host.calls.some(([cmd])=>cmd==='handsfree')"),
+    )
+    # The host owns the checkbox state, so a click only requests the mode.
+    toggle.click()
+    set_host(page, {"voice": ["wake", 18, "", "", False, None, "", True]})
+    checks.check(
+        f"{label} armed",
+        page.locator(".handsfree").is_visible()
+        and "Yes?" in page.locator(".home p").inner_text()
+        and fits(page)[0],
+    )
+    page.screenshot(path=out / f"{size[0]}x{size[1]}-handsfree.png")
+    page.locator("footer .mic").click()
+    set_host(page, {})
+    checks.check(
+        f"{label} one start and mute",
+        not page.locator(".handsfree").count()
+        and page.evaluate(
+            "() => window.__host.calls.filter(([cmd])=>['handsfree','mute'].includes(cmd)).map(([cmd])=>cmd)"
+        )
+        == ["handsfree", "mute"],
     )
 
 

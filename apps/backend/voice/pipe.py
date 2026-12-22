@@ -1,4 +1,4 @@
-"""One desktop voice turn over private pipes. Started only by the desktop assistant.
+"""One desktop voice session over private pipes. Started only by the desktop assistant.
 
 stdin carries one request line, then stays open. Closing it cancels the turn, which kills
 the speech child and releases the microphone. stdout carries short lines, one event each:
@@ -16,7 +16,7 @@ With the optional local Whisper model installed, the wake phrase and the utteran
 held in memory and transcribed offline after the microphone closes (`transcribing`).
 Otherwise Windows speech recognizes both.
 `speak <text>` reads a reply aloud. `fixture <utterance>` and `render <text>` use generated
-audio and memory output instead of devices, for checks only. Only direct and wake turns
+audio and memory output instead of devices, for checks only. Only direct, wake and explicitly enabled hands-free turns
 may send recognized questions to the local text-only provider. No action dispatch.
 """
 
@@ -84,7 +84,7 @@ def parse(line: bytes) -> tuple[str, str]:
     if not line.endswith(b"\n") or len(line) > REQUEST_BYTES:
         raise ValueError
     kind, _, text = line[:-1].decode("utf-8").partition(" ")
-    if kind in {"listen", "direct", "wake"} and not text:
+    if kind in {"listen", "direct", "wake", "handsfree"} and not text:
         return kind, ""
     if kind in {"speak", "render", "fixture"} and text and text.isprintable():
         return kind, text
@@ -109,7 +109,7 @@ async def turn(
             raise SpeechError
         return
     fixture = text if kind == "fixture" else None
-    interactive = kind in {"direct", "wake"}
+    interactive = kind in {"direct", "wake", "handsfree"}
     local = fixture is None and dictate is not None
 
     processing_started = None
@@ -140,7 +140,7 @@ async def turn(
         return await speech("wake" if waking else "dictate", ready, fixture=sample, **options)
 
     rest = ""
-    if kind != "direct":
+    if kind not in {"direct", "handsfree"}:
         wake = await capture(True)
         if wake.get("no_speech") is True:
             emit("notice", NO_SPEECH)
@@ -174,6 +174,9 @@ async def turn(
         emit("notice", "Nothing clear was heard.")
         return
     command = command_of(heard)
+    if kind == "handsfree" and heard.casefold().strip(string.punctuation + " ") == "stop listening":
+        emit("notice", "Hands-free is off.")
+        return
     if command == "cancel":
         emit("notice", "Cancelled.")
         return
@@ -207,6 +210,38 @@ async def turn(
         raise SpeechError
 
 
+async def handsfree(
+    emit: Callable[[str, str], None],
+    speech: Speech,
+    dictate: Dictate | None,
+    model: Callable[[str], Awaitable[str]],
+) -> None:
+    """A grammar-only wake read followed by one prompted turn. No transcript events."""
+    notice = ""
+
+    def forward(event: str, value: str) -> None:
+        nonlocal notice
+        if event == "stage":
+            emit(event, value)
+        elif event == "notice":
+            notice = value
+
+    while True:
+        emit("stage", "opening")
+        wake = await speech("standby", lambda: emit("stage", "wake"))
+        if recognized(wake, 0.75).casefold() != "hey jarvis":
+            raise SpeechError
+        # The wake recognizer has closed its input before the prompt plays.
+        await turn("speak", "Yes?", emit, speech)
+        notice = ""
+        await turn("handsfree", "", forward, speech, dictate, model=model)
+        if notice == "Hands-free is off.":
+            await turn("speak", notice, emit, speech)
+            return
+        if notice and notice != "Cancelled.":
+            await turn("speak", notice, emit, speech)
+
+
 async def serve(
     source: BinaryIO,
     sink: BinaryIO,
@@ -222,7 +257,11 @@ async def serve(
     kind, text = parse(source.readline(REQUEST_BYTES))
     # On Windows the first NumPy DLL load can stall while another thread
     # blocks on stdin. Import before the watcher, then hash under cancellation.
-    use_whisper = select_engine and kind in {"listen", "direct", "wake"} and whisper.load_runtime()
+    use_whisper = (
+        select_engine
+        and kind in {"listen", "direct", "wake", "handsfree"}
+        and whisper.load_runtime()
+    )
 
     def emit(event: str, value: str) -> None:
         sink.write(f"{event} {value}\n".encode())
@@ -235,7 +274,10 @@ async def serve(
         if use_whisper and await asyncio.to_thread(whisper.installed):
             engine = whisper.dictate
         try:
-            await turn(kind, text, emit, speech, engine, model=model)
+            if kind == "handsfree":
+                await handsfree(emit, speech, engine, model)
+            else:
+                await turn(kind, text, emit, speech, engine, model=model)
         except whisper.InputUnavailable:
             emit(
                 "notice",

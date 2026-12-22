@@ -167,12 +167,13 @@ fn launch(app: AppHandle, id: u32, text: &str) -> Option<ChildStdin> {
 
 // One voice worker turn. The request is fixed by the host: the view never chooses it.
 fn hear(app: &AppHandle, request: &str) -> bool {
+    let handsfree = request == "handsfree";
     let request = request.to_owned();
     let handle = app.clone();
     app.state::<Hearing>()
         .lock()
         .unwrap()
-        .begin(move |id| {
+        .start(handsfree, move |id| {
             let mut child = worker("apps.backend.voice.pipe", "apps/backend/voice/pipe.py")?;
             let job = crate::voice_job::attach(&mut child)?;
             let mut input = child.stdin.take()?;
@@ -187,15 +188,19 @@ fn hear(app: &AppHandle, request: &str) -> bool {
                 // Never block the watchdog on a worker stuck in a native call or a pipe read.
                 let success = thread::scope(|scope| {
                     let reader = scope.spawn(|| {
-                        crate::voice_job::read_events(output, |line| {
+                        crate::voice_job::read_events(output, handsfree, |line| {
                             hearing.lock().unwrap().update(id, line);
                         })
                     });
-                    let ok =
-                        crate::voice_job::supervise(child, job, || hearing.lock().unwrap().stage());
+                    let ok = crate::voice_job::supervise(child, job, || {
+                        hearing.lock().unwrap().watchdog()
+                    });
                     reader.join().unwrap_or(false) && ok
                 });
                 hearing.lock().unwrap().ended(id, success);
+                if handsfree {
+                    update_tray(&handle);
+                }
             });
             Some(input)
         })
@@ -273,7 +278,7 @@ fn decide(id: u32, approve: bool, app: AppHandle, state: State<Shared>) {
 #[tauri::command]
 fn dismiss(window: WebviewWindow, state: State<Shared>) {
     state.lock().unwrap().clear();
-    window.state::<Hearing>().lock().unwrap().mute();
+    window.state::<Hearing>().lock().unwrap().dismiss();
     window.state::<Tasks>().lock().unwrap().cancel();
     let _ = window.hide();
 }
@@ -288,6 +293,8 @@ fn act(request: String, app: AppHandle, window: WebviewWindow) -> bool {
     window.is_visible().unwrap_or(false)
         && request_ok(&request)
         && ask_allowed(&app)
+        // Tasks and hands-free never share the session. Mute first.
+        && !app.state::<Hearing>().lock().unwrap().handsfree()
         && plan_task(&app, &request)
 }
 
@@ -313,8 +320,41 @@ fn voice(hearing: State<Hearing>) -> crate::voice::VoiceSnapshot {
 
 #[tauri::command]
 fn listen(app: AppHandle, window: WebviewWindow, wake: Option<bool>) -> bool {
-    window.is_visible().unwrap_or(false) && ask_allowed(&app)
-        && hear(&app, if wake.unwrap_or_default() { "wake" } else { "direct" })
+    window.is_visible().unwrap_or(false)
+        && ask_allowed(&app)
+        && hear(
+            &app,
+            if wake.unwrap_or_default() {
+                "wake"
+            } else {
+                "direct"
+            },
+        )
+}
+
+fn update_tray(app: &AppHandle) {
+    let active = app.state::<Hearing>().lock().unwrap().handsfree();
+    if let Some(tray) = app.tray_by_id("jarvis") {
+        let _ = tray.set_tooltip(Some(if active {
+            "JARVIS · Hands-free on · Right-click to mute"
+        } else {
+            "JARVIS · Wilsoft Labs"
+        }));
+    }
+}
+
+#[tauri::command]
+fn handsfree(app: AppHandle, window: WebviewWindow) -> bool {
+    if !window.is_visible().unwrap_or(false)
+        || window.is_minimized().unwrap_or(true)
+        || !ask_allowed(&app)
+        || app.state::<Tasks>().lock().unwrap().snapshot().0 != "off"
+    {
+        return false;
+    }
+    let started = hear(&app, "handsfree");
+    update_tray(&app);
+    started
 }
 
 #[tauri::command]
@@ -359,6 +399,11 @@ fn stop(app: AppHandle) {
 }
 
 fn tray_action(app: &AppHandle, action: &str) {
+    if action == "mute" {
+        mute(app.state::<Hearing>());
+        update_tray(app);
+        return;
+    }
     if action == "exit" {
         halt_all(app);
         app.exit(0);
@@ -396,6 +441,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             stop,
             voice,
             listen,
+            handsfree,
             mute,
             speak_replies,
             task,
@@ -433,6 +479,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             let menu = MenuBuilder::new(app)
                 .text("show", "Open JARVIS")
                 .text("hide", "Dismiss")
+                .text("mute", "Mute microphone and stop hands-free")
                 .separator()
                 .text("stop", "Emergency stop")
                 .text("exit", "Exit JARVIS")

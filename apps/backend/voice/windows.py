@@ -20,10 +20,10 @@ async def operate(
     fixture: str | None = None,
     on_level: Callable[[int], None] | None = None,
 ) -> dict:
-    if mode not in {"wake", "command", "dictate", "speak", "render"}:
+    if mode not in {"standby", "wake", "command", "dictate", "speak", "render"}:
         raise ValueError("Unknown operation")
     request = {"mode": mode, "text": text}
-    if mode in {"wake", "command", "dictate"}:
+    if mode in {"standby", "wake", "command", "dictate"}:
         if on_level is not None:
             request["meter"] = True
         request.update(input="microphone" if fixture is None else "fixture", text=fixture or "")
@@ -48,7 +48,8 @@ async def operate(
         env={k: v for k, v in os.environ.items() if k.upper() != "JARVIS_API_TOKEN"},
     )
     try:
-        async with asyncio.timeout(35 if mode in {"speak", "render"} else 16):
+        deadline = 35 if mode in {"speak", "render"} else 16
+        async with asyncio.timeout(deadline) as timer:
             child.stdin.write(json.dumps(request).encode("ascii") + b"\n")
             await child.stdin.drain()
             child.stdin.close()
@@ -56,6 +57,10 @@ async def operate(
                 raise SpeechError
             ready()
             result = json.loads(await child.stdout.readline())
+            while mode == "standby" and result == {"waiting": True}:
+                timer.reschedule(asyncio.get_running_loop().time() + deadline)
+                ready()
+                result = json.loads(await child.stdout.readline())
             while isinstance(result, dict) and "level" in result:
                 value = result["level"]
                 if on_level is None or type(value) is not int or not 0 <= value <= 100:

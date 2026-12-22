@@ -17,10 +17,13 @@ interface Props {
   /** Quality in use, lower than chosen when frames were slow. */
   effective: Quality;
   graphics: GraphicsSupport;
+  handsfree: boolean;
+  canEnable: boolean;
+  toggleHandsfree(on: boolean): void;
   onClose(): void;
 }
 
-export function SettingsSheet({ settings, update, effective, graphics, onClose }: Props) {
+export function SettingsSheet({ settings, update, effective, graphics, handsfree, canEnable, toggleHandsfree, onClose }: Props) {
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => { first.current?.focus(); }, []);
   const graphicsNote = graphics === "hardware" ? null
@@ -33,6 +36,15 @@ export function SettingsSheet({ settings, update, effective, graphics, onClose }
       <h2 id="settingsTitle">Settings</h2>
       <button ref={first} className="ghost" onClick={onClose} aria-label="Close settings">Close</button>
     </div>
+    <fieldset>
+      <legend>Voice</legend>
+      <label className="option check">
+        <input type="checkbox" aria-label="Hands-free" checked={handsfree} disabled={!handsfree && !canEnable}
+          onChange={e => toggleHandsfree(e.target.checked)}/>
+        <span><strong>Hands-free</strong><small>Keep the microphone listening for “Hey Jarvis” in the tray this session.
+          Wait for “Yes?” before asking. Nearby voices can trigger local answers aloud. Mute from the tray.</small></span>
+      </label>
+    </fieldset>
     <fieldset>
       <legend>Graphics quality</legend>
       {qualities.map(([value, name, hint]) => <label key={value} className="option">

@@ -1,4 +1,4 @@
-//! The assistant's microphone and speaker. One worker turn at a time, never re-armed.
+//! The assistant's microphone and speaker. One worker at a time. Only hands-free mode survives dismissal.
 //!
 //! The host owns this state, so the indicator reflects the worker and not the view. Closing
 //! the worker's stdin cancels its turn and releases the device. A muted or stopped turn is
@@ -14,6 +14,7 @@ pub type VoiceSnapshot = (
     bool,
     Option<u8>,
     String,
+    bool,
 );
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -51,6 +52,7 @@ pub struct Voice {
     level: Option<u8>,
     preview: String,
     expires: Option<Instant>,
+    standby: Option<Instant>,
     stopped: bool,
     pub speak_replies: bool,
 }
@@ -114,7 +116,22 @@ impl Voice {
             } else {
                 String::new()
             },
+            self.handsfree(),
         )
+    }
+
+    pub fn handsfree(&self) -> bool {
+        self.standby.is_some()
+    }
+
+    pub fn watchdog(&self) -> (Stage, Option<Instant>) {
+        (self.stage(), self.standby)
+    }
+
+    pub fn dismiss(&mut self) {
+        if !self.handsfree() {
+            self.mute();
+        }
     }
 
     fn clear_feedback(&mut self) {
@@ -128,7 +145,16 @@ impl Voice {
     }
 
     /// Starts one worker turn if the device is free. `start` gets the turn's serial.
+    #[cfg(test)]
     pub fn begin(&mut self, start: impl FnOnce(u32) -> Option<ChildStdin>) -> Option<u32> {
+        self.start(false, start)
+    }
+
+    pub fn start(
+        &mut self,
+        handsfree: bool,
+        start: impl FnOnce(u32) -> Option<ChildStdin>,
+    ) -> Option<u32> {
         if !self.idle() {
             return None;
         }
@@ -138,6 +164,7 @@ impl Voice {
         self.clear_feedback();
         self.pipe = start(self.serial);
         if self.pipe.is_some() {
+            self.standby = handsfree.then(Instant::now);
             self.stage = Some(Stage::Opening);
             Some(self.serial)
         } else {
@@ -153,7 +180,11 @@ impl Voice {
             return;
         }
         match parse(line) {
+            Some(("heard" | "question" | "reply" | "level", _)) if self.handsfree() => self.close(),
             Some(("stage", name)) => {
+                if name == "wake" && self.handsfree() {
+                    self.standby = Some(Instant::now());
+                }
                 self.level = None;
                 self.stage = Some(match name {
                     "wake" => Stage::Wake,
@@ -194,6 +225,7 @@ impl Voice {
             return;
         }
         let last = self.stage();
+        self.standby = None;
         self.pipe = None;
         self.stage = Some(Stage::Off);
         self.level = None;
@@ -224,6 +256,7 @@ impl Voice {
 
     // Dropping the only write end signals EOF to the worker's cancellation watcher.
     fn close(&mut self) {
+        self.standby = None;
         self.kind = "";
         self.text.clear();
         self.clear_feedback();
@@ -318,6 +351,45 @@ mod tests {
     }
 
     #[test]
+    fn only_explicit_handsfree_survives_dismissal_and_renews_the_watchdog() {
+        let mut v = Voice::default();
+        let id = v.begin(|_| Some(pipe())).unwrap();
+        v.dismiss();
+        assert_eq!(v.stage(), Stage::Closing);
+        v.ended(id, true);
+        let id = v.start(true, |_| Some(pipe())).unwrap();
+        v.update(id, "stage wake");
+        let before = v.watchdog();
+        assert!(v.snapshot().7);
+        v.dismiss();
+        assert_eq!(v.watchdog(), before);
+        assert!(v.begin(|_| panic!("second mic")).is_none());
+        v.update(id, "stage speaking");
+        assert_eq!(v.watchdog().1, before.1);
+        v.mute();
+        v.update(id, "stage wake");
+        assert_eq!(v.watchdog(), (Stage::Closing, None));
+        v.ended(id, true);
+        assert!(v.idle());
+        for line in [
+            "question private",
+            "heard private",
+            "reply private",
+            "level 55",
+        ] {
+            let id = v.start(true, |_| Some(pipe())).unwrap();
+            v.update(id, line);
+            assert_eq!(v.watchdog(), (Stage::Closing, None));
+            v.ended(id, false);
+            assert_eq!(v.snapshot().3, "");
+        }
+        let id = v.start(true, |_| Some(pipe())).unwrap();
+        v.stop();
+        v.ended(id, false);
+        assert!(!v.handsfree() && !v.idle());
+    }
+
+    #[test]
     fn protocol_is_an_allowlist() {
         assert_eq!(parse("stage wake"), Some(("stage", "wake")));
         assert_eq!(parse("stage transcribing"), Some(("stage", "transcribing")));
@@ -359,7 +431,8 @@ mod tests {
                 "How many days are in a week".into(),
                 false,
                 None,
-                String::new()
+                String::new(),
+                false
             )
         );
         assert!(v.idle());

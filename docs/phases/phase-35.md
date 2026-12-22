@@ -7,7 +7,7 @@
 1. Press **Talk** and wait for **Speak now**. Ask one question. The meter follows the input level while listening. It does not measure recognition confidence.
 2. Talk answers aloud immediately after recognition and local processing. Pressing Talk allows one question to local Qwen without a separate review. Typed drafts stay untouched. Use the keyboard for reviewed requests or app actions. A fixed command such as “what time is it” still gets a local spoken response.
 3. For wake filtering, check **Require “Hey Jarvis”** before Talk. Wait for the name prompt, say “Hey Jarvis” and wait for **Speak now**. Local Whisper also accepts the name and question together. This option resets when the app restarts.
-4. **Mute**, dismissing the panel and emergency stop still end capture. A new turn always requires another press.
+4. **Mute**, dismissing the panel and emergency stop still end capture. A new turn always requires another press unless hands-free mode is on (see below).
 
 Recognized speech, including a rejected attempt with usable text, can show a local preview for eight seconds. A rejected phrase never populates the editor. If the meter stays empty during speech, check the Windows default input, volume and microphone permissions. If a first word is missing, wait until the prompt changes from opening to listening. Whisper keeps up to 700 ms of available audio before speech crosses the threshold and estimates background level from up to two seconds of recent buffers. It cannot recover audio from before capture began.
 
@@ -31,6 +31,14 @@ The voice worker now handles the local answer in the same cancellable turn. Duri
 The follow-up passed `scripts/ci.ps1 -Check All` with 735 Python tests, 16 Node tests, 22 Rust tests and both Edge window sizes. The same conditional Python skip and interactive Rust exclusion apply.
 
 Generated “How many days are there in a week?” went through Whisper, local Qwen and Windows synthesis in memory in both direct and wake modes. Both returned “There are 7 days in a week.” Neither emitted a question for review. The interactive WebView2 measurement above predates the conversation changes. The running instance was left open at operator request, preventing a new exclusive measurement.
+
+## Hands-free follow-up
+
+Open **Settings** and check **Hands-free** under Voice. Say “Hey Jarvis”, wait for “Yes?”, then ask one question. JARVIS answers aloud and listens for the name again. It keeps listening after you dismiss the panel to the tray, where the tooltip shows **Hands-free on**. Say “stop listening”, press Esc or **Mute** in the panel, clear the checkbox, or choose **Mute microphone and stop hands-free** from the tray menu to end it. Emergency stop and exit end it too. The checkbox starts off every launch. While it is on, the typed editor and Talk options are hidden and tasks cannot start.
+
+Windows speech detects the wake phrase with a single-phrase grammar. Local Whisper, when installed, handles only the question. Rejected sounds produce no text, preview or meter. A failed read or unexpected output ends the mode, and you turn it on again from Settings. See [ADR 039](../decisions/ADR-039.md).
+
+The follow-up passed `scripts/ci.ps1 -Check All` with 744 Python tests, 16 Node tests, 23 Rust tests and the hands-free view checks at both Edge window sizes. The same conditional Python skip and interactive Rust exclusion apply. Fake-speech tests cover rearming, “stop listening”, cancel, fixed commands, a failed wake, stdin cancellation and standby deadline renewal. Host tests cover dismissal survival, watchdog renewal, mute, stop and closing on content events. Generated “Hey Jarvis” passed the real Windows standby grammar in memory, and generated “Open my files” returned no text. Physical microphone use, false wakes in a real room, tray behavior over a long session and the host refusal of tasks during hands-free are untested. No installer was rebuilt.
 
 ## Remaining checks
 

@@ -43,13 +43,14 @@ try {
             $voice.Dispose()
             if ($audio) { $audio.Dispose() }
         }
-    } elseif ($mode -in 'wake','command','dictate') {
+    } elseif ($mode -in 'wake','command','dictate','standby') {
         $engine = [System.Speech.Recognition.SpeechRecognitionEngine]::new($culture)
         try {
             if ($mode -eq 'dictate') {
                 $engine.LoadGrammar([System.Speech.Recognition.DictationGrammar]::new())
             } else {
-                $options = if ($mode -eq 'wake') { 'Jarvis','Hey Jarvis' }
+                $options = if ($mode -eq 'standby') { 'Hey Jarvis' }
+                    elseif ($mode -eq 'wake') { 'Jarvis','Hey Jarvis' }
                     else { 'hello','what time is it','what is the date','help','cancel' }
                 $builder = [System.Speech.Recognition.GrammarBuilder]::new()
                 $builder.Culture = $culture
@@ -58,6 +59,8 @@ try {
             }
             # Pass low-confidence wake matches to Python, which applies WAKE_CONFIDENCE.
             if ($mode -eq 'wake') { $engine.UpdateRecognizerSetting('CFGConfidenceRejectionThreshold', 20) }
+            # Continuous unmatched sound must not hold one standby read past its deadline.
+            if ($mode -eq 'standby') { $engine.BabbleTimeout = [TimeSpan]::FromSeconds(4) }
             do {
                 if ($CommandStream) {
                     $line = [Console]::ReadLine()
@@ -78,7 +81,15 @@ try {
                     $engine.SetInputToDefaultAudioDevice()
                 } else { throw 'Input not approved' }
                 Publish @{ready=$true}
-                if ($request.meter -eq $true) {
+                if ($mode -eq 'standby') {
+                    # Only the wake grammar is loaded. Never return rejected audio or text.
+                    do {
+                        $result = $engine.Recognize([TimeSpan]::FromSeconds(8))
+                        if ($result -and $result.Text -ieq 'Hey Jarvis' -and $result.Confidence -ge 0.75) { break }
+                        if ($request.input -ceq 'fixture') { $result = $null; break }
+                        Publish @{waiting=$true}
+                    } while ($true)
+                } elseif ($request.meter -eq $true) {
                     $engine.InitialSilenceTimeout = [TimeSpan]::FromSeconds(8)
                     Register-ObjectEvent -InputObject $engine -EventName RecognizeCompleted -SourceIdentifier TurnDone
                     try {

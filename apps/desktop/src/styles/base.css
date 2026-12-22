@@ -107,3 +107,5 @@ main[data-reduced=true] *, main[data-reduced=true] *::before, main[data-reduced=
 .home meter::-webkit-meter-bar { background: var(--text-2); border: 0; }
 .home meter::-webkit-meter-optimum-value { background: var(--cyan); }
 .preview { overflow-wrap: anywhere; max-height: 3em; overflow: auto; color: var(--text-2); }
+
+.handsfree { text-align: center; color: var(--cyan); margin-top: 8px; font-size: 13px; }

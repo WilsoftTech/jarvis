@@ -15,16 +15,19 @@ use windows_sys::Win32::System::JobObjects::{
 };
 
 /// Only complete, bounded event streams may supply a result.
-pub fn read_events(output: impl Read, mut update: impl FnMut(&str)) -> bool {
-    let mut reader = BufReader::new(output.take(65537));
+pub fn read_events(output: impl Read, handsfree: bool, mut update: impl FnMut(&str)) -> bool {
+    let mut reader = BufReader::new(output);
     let mut remaining = 65536;
     let mut line = String::new();
     loop {
         line.clear();
-        match reader.read_line(&mut line) {
+        match reader.by_ref().take(65537).read_line(&mut line) {
             Ok(0) => return true,
             Ok(n) if n <= remaining && line.ends_with('\n') => {
                 remaining -= n;
+                if handsfree && line == "stage wake\n" {
+                    remaining = 65536;
+                }
                 update(&line[..n - 1]);
             }
             _ => return false,
@@ -77,8 +80,12 @@ fn expired(stage: Stage, elapsed: Duration, total: Duration) -> bool {
     elapsed >= Duration::from_secs(seconds) || total >= Duration::from_secs(120)
 }
 
-pub fn supervise(mut child: Child, job: OwnedHandle, stage: impl Fn() -> Stage) -> bool {
-    let start = Instant::now();
+pub fn supervise(
+    mut child: Child,
+    job: OwnedHandle,
+    stage: impl Fn() -> (Stage, Option<Instant>),
+) -> bool {
+    let mut start = Instant::now();
     let mut since = start;
     let mut last = Stage::Opening;
     loop {
@@ -87,7 +94,12 @@ pub fn supervise(mut child: Child, job: OwnedHandle, stage: impl Fn() -> Stage) 
             Err(_) => break,
             Ok(None) => {}
         }
-        let current = stage();
+        let (current, standby) = stage();
+        // Only a live, explicitly enabled wake recognizer can renew the session.
+        if let Some(beat) = standby.filter(|t| *t > start) {
+            start = beat;
+            since = beat;
+        }
         if current != last {
             last = current;
             since = Instant::now();
@@ -110,12 +122,28 @@ mod tests {
     #[test]
     fn truncated_or_oversized_events_fail_the_turn() {
         let mut lines = Vec::new();
-        assert!(!read_events(&b"stage wake\nquestion partial"[..], |line| {
-            lines.push(line.to_owned())
-        }));
+        assert!(!read_events(
+            &b"stage wake\nquestion partial"[..],
+            false,
+            |line| { lines.push(line.to_owned()) }
+        ));
         assert_eq!(lines, ["stage wake"]);
-        assert!(!read_events("stage wake\n".repeat(6000).as_bytes(), |_| {}));
-        assert!(read_events(&b"question complete\n"[..], |_| {}));
+        assert!(!read_events(
+            "stage wake\n".repeat(6000).as_bytes(),
+            false,
+            |_| {}
+        ));
+        assert!(read_events(
+            "stage wake\n".repeat(6000).as_bytes(),
+            true,
+            |_| {}
+        ));
+        assert!(!read_events(
+            "stage listening\n".repeat(6000).as_bytes(),
+            true,
+            |_| {}
+        ));
+        assert!(read_events(&b"question complete\n"[..], false, |_| {}));
     }
 
     #[test]
@@ -153,7 +181,7 @@ mod tests {
         let job = attach(&mut child).expect("voice job");
         assert!(child.try_wait().unwrap().is_none());
         let start = Instant::now();
-        assert!(!supervise(child, job, || Stage::Closing));
+        assert!(!supervise(child, job, || (Stage::Closing, None)));
         assert!(start.elapsed() < Duration::from_secs(2));
     }
 }

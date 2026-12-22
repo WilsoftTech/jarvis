@@ -23,6 +23,8 @@ Use the installed Python minor version for the bootstrap. Setup syncs from uv.lo
 
 Press **Talk**, wait for **Speak now**, and ask your question. The meter shows the input level during capture. Talk sends a recognized question directly to local Qwen and speaks the reply. No review is needed. It leaves typed drafts alone. Use **Mute** to stop. For the old two-step flow, enable **Require “Hey Jarvis”** for this session. The [Phase 35 guide](docs/phases/phase-35.md) covers recognition feedback and troubleshooting. This change is in the development build.
 
+For hands-free use, open **Settings** and check **Hands-free**. Say “Hey Jarvis”, wait for “Yes?” and ask. JARVIS keeps listening for the name in the tray until you say “stop listening”, press Esc or Mute, or use the tray item **Mute microphone and stop hands-free**. It starts off every launch, and anyone nearby can trigger it while it is on.
+
 For a spoken clock answer, press **Talk** and ask “What time is it?” or “Hey Jarvis, what’s the time?” JARVIS uses the PC clock. To hear reviewed typed answers too, check **Read typed replies**. This setting starts off each session.
 
 ## Phase 34 - Test draft protection on Windows
