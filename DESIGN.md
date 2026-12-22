@@ -2,6 +2,15 @@
 
 Wilsoft Labs aims to deliver responsive, private assistance on Windows. Keep normal processing local, make actions visible and reversible where possible, and keep the user in control when a component fails.
 
+## Installed voice acceptance
+
+The [Phase 29 check](docs/phases/phase-29.md) exercises the installed
+Talk worker twice in an offline guest. A simulated input failure must
+end the first request without a draft. A new request runs quiet speech
+through endpoint detection, local Whisper and the review protocol.
+The guest receives no live audio. The physical microphone check stays
+separate from automated installer evidence. See [ADR 031](docs/decisions/ADR-031.md).
+
 ## Existing foundation and optional API
 
 ```mermaid

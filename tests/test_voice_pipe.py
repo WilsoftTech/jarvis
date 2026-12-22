@@ -3,6 +3,8 @@
 import asyncio
 import io
 import os
+from contextlib import contextmanager
+from threading import Event
 
 import pytest
 
@@ -10,6 +12,25 @@ from apps.backend import emergency
 from apps.backend.voice import pipe, whisper
 from apps.backend.voice.pipe import clean, command_of, parse, serve, turn
 from apps.backend.voice.windows import SpeechError
+
+
+@contextmanager
+def request_pipe():
+    """Keep the read descriptor alive until the cancellation watcher observes EOF."""
+    eof = Event()
+
+    class Reader(io.FileIO):
+        def read(self, size: int = -1) -> bytes:
+            data = super().read(size)
+            if data == b"":
+                eof.set()
+            return data
+
+    read, write = os.pipe()
+    with Reader(read, "rb") as source:
+        with os.fdopen(write, "wb", 0) as writer:
+            yield source, writer
+        assert eof.wait(2), "Voice watcher did not read EOF"
 
 
 class FakeSpeech:
@@ -154,8 +175,7 @@ def test_capture_failure_returns_one_safe_notice_without_retry(
             return {"text": "Hey Jarvis", "confidence": 1.0}
         raise failure("private device name")
 
-    read, write = os.pipe()
-    with os.fdopen(read, "rb", buffering=0) as source, os.fdopen(write, "wb", 0) as writer:
+    with request_pipe() as (source, writer):
         writer.write(b"listen\n")
         asyncio.run(serve(source, sink, FakeSpeech(), tmp_path / "stop", dictate))
     lines = sink.getvalue().splitlines()
@@ -167,8 +187,7 @@ def test_capture_failure_returns_one_safe_notice_without_retry(
 
 def test_serve_writes_only_protocol_lines(tmp_path):
     sink = io.BytesIO()
-    read, write = os.pipe()
-    with os.fdopen(read, "rb", buffering=0) as source, os.fdopen(write, "wb", 0) as writer:
+    with request_pipe() as (source, writer):
         writer.write(b"listen\n")
         asyncio.run(serve(source, sink, FakeSpeech(), tmp_path / "emergency.stop"))
     lines = sink.getvalue().decode().splitlines()
@@ -178,7 +197,6 @@ def test_serve_writes_only_protocol_lines(tmp_path):
 
 def test_closing_stdin_cancels_an_open_microphone(tmp_path):
     async def exercise():
-        read, write = os.pipe()
         listening = asyncio.Event()
 
         class Hang(FakeSpeech):
@@ -187,7 +205,7 @@ def test_closing_stdin_cancels_an_open_microphone(tmp_path):
                 listening.set()
                 await asyncio.Event().wait()
 
-        with os.fdopen(read, "rb", buffering=0) as reader, os.fdopen(write, "wb", 0) as writer:
+        with request_pipe() as (reader, writer):
             writer.write(b"listen\n")
             work = asyncio.create_task(serve(reader, io.BytesIO(), Hang(), tmp_path / "stop"))
             await asyncio.wait_for(listening.wait(), 2)
@@ -208,7 +226,6 @@ def test_the_shared_stop_refuses_and_interrupts_a_turn(tmp_path):
     emergency.clear(flag)
 
     async def exercise():
-        read, write = os.pipe()
 
         class Hang(FakeSpeech):
             async def __call__(self, mode, ready, *, text="", fixture=None):
@@ -216,7 +233,7 @@ def test_the_shared_stop_refuses_and_interrupts_a_turn(tmp_path):
                 emergency.trigger(flag)
                 await asyncio.Event().wait()
 
-        with os.fdopen(read, "rb", buffering=0) as reader, os.fdopen(write, "wb", 0) as writer:
+        with request_pipe() as (reader, writer):
             writer.write(b"listen\n")
             loop = asyncio.get_running_loop()
             start = loop.time()
@@ -231,8 +248,7 @@ def test_the_shared_stop_refuses_and_interrupts_a_turn(tmp_path):
 def test_non_capture_requests_never_probe_whisper(monkeypatch, request_line, tmp_path):
     monkeypatch.setattr(whisper, "installed", lambda: pytest.fail("unneeded model access"))
     monkeypatch.setattr(whisper, "load_runtime", lambda: pytest.fail("unneeded runtime load"))
-    read, write = os.pipe()
-    with os.fdopen(read, "rb", buffering=0) as source, os.fdopen(write, "wb", 0) as writer:
+    with request_pipe() as (source, writer):
         writer.write(request_line)
         asyncio.run(
             serve(source, io.BytesIO(), FakeSpeech(), tmp_path / "stop", select_engine=True)
@@ -267,8 +283,7 @@ def test_native_import_precedes_blocking_stdin_but_hash_is_guarded(
     monkeypatch.setattr(whisper, "installed", verify)
     monkeypatch.setattr(whisper, "dictate", capture)
     speech = FakeSpeech(wake="unrecognized")
-    read, write = os.pipe()
-    with os.fdopen(read, "rb", buffering=0) as source, os.fdopen(write, "wb", 0) as writer:
+    with request_pipe() as (source, writer):
         writer.write(b"listen\n")
         asyncio.run(serve(source, io.BytesIO(), speech, tmp_path / "stop", select_engine=True))
     assert events == ["import", "watcher"] + (["hash", "capture"] if available else [])
@@ -276,8 +291,6 @@ def test_native_import_precedes_blocking_stdin_but_hash_is_guarded(
 
 
 def test_cancel_during_model_check_never_starts_capture(monkeypatch, tmp_path):
-    from threading import Event
-
     async def exercise():
         loop = asyncio.get_running_loop()
         started, release = asyncio.Event(), Event()
@@ -290,8 +303,7 @@ def test_cancel_during_model_check_never_starts_capture(monkeypatch, tmp_path):
         monkeypatch.setattr(whisper, "installed", checking)
         monkeypatch.setattr(whisper, "load_runtime", lambda: True)
         speech, sink = FakeSpeech(), io.BytesIO()
-        read, write = os.pipe()
-        with os.fdopen(read, "rb", buffering=0) as source, os.fdopen(write, "wb", 0) as writer:
+        with request_pipe() as (source, writer):
             writer.write(b"listen\n")
             task = asyncio.create_task(
                 serve(source, sink, speech, tmp_path / "stop", select_engine=True)

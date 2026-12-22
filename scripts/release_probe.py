@@ -1,19 +1,22 @@
 """Offline Sandbox probes, executed by the installed interpreter with its isolated ._pth."""
 
 import asyncio
+import io
 import os
 import runpy
 import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import traceback
 from array import array
-from contextlib import aclosing, closing
+from contextlib import aclosing, closing, contextmanager
 from pathlib import Path
+from unittest.mock import patch
 
 from apps.backend.core.config import CODE_ROOT, HOME
-from apps.backend.voice import whisper
+from apps.backend.voice import pipe, whisper
 
 SYNTHESIS = """
 $ErrorActionPreference = 'Stop'
@@ -44,6 +47,73 @@ def voice() -> None:
     words = result["text"].casefold()
     if result["confidence"] < whisper.CONFIDENCE or "days" not in words or "week" not in words:
         raise RuntimeError("Synthetic question not recognized")
+
+
+def quiet_chunks(pcm: bytes) -> list[tuple[float, bytes]]:
+    """Pad the synthetic utterance and lower its peak buffer RMS to 240."""
+    frame = whisper.CHUNK * 2
+    pcm += bytes(-len(pcm) % frame)
+    blocks = [pcm[i : i + frame] for i in range(0, len(pcm), frame)]
+    peak = max((whisper.level(memoryview(b).cast("h")) for b in blocks), default=0)
+    if not peak:
+        raise ValueError("Empty synthetic input")
+    result = [(0.0, bytes(frame))] * whisper.PREROLL_CHUNKS
+    for block in blocks:
+        samples = array("h", (round(v * 240 / peak) for v in memoryview(block).cast("h")))
+        result.append((whisper.level(memoryview(samples)), samples.tobytes()))
+    return result + [(0.0, bytes(frame))] * whisper.SILENCE_CHUNKS
+
+
+async def synthetic_listen(chunks: list[tuple[float, bytes]]) -> list[bytes]:
+    """Run the installed worker with a synthetic cancellation stream and no device access."""
+
+    @contextmanager
+    def capture(stop):
+        def stream():
+            stop.wait(0.1)  # One microphone buffer period before delivery or disconnect.
+            if not chunks:
+                raise whisper.CaptureInterrupted
+            yield from chunks
+
+        yield stream()
+
+    async def forbidden(*args, **kwargs):
+        raise RuntimeError("Unexpected speech fallback or playback")
+
+    finished = threading.Event()
+
+    class Request(io.BytesIO):
+        def read(self, size: int = -1) -> bytes:
+            finished.wait(45)
+            return b""
+
+    sink = io.BytesIO()
+    with patch.object(whisper, "microphone", capture):
+        try:
+            await pipe.serve(Request(b"listen\n"), sink, forbidden, select_engine=True)
+        finally:
+            finished.set()
+    return sink.getvalue().splitlines()
+
+
+def recovery() -> None:
+    interrupted = asyncio.run(synthetic_listen([]))
+    if interrupted != [
+        b"stage opening",
+        b"stage wake",
+        b"notice Microphone input stopped. Check the connection and press Talk again.",
+    ]:
+        raise RuntimeError("Unexpected disconnect response")
+    phrase = SYNTHESIS.replace("How many", "Hey Jarvis, how many")
+    pcm = subprocess.check_output(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", phrase], timeout=30
+    )
+    events = asyncio.run(synthetic_listen(quiet_chunks(pcm)))
+    if events[:-1] != [b"stage opening", b"stage wake", b"stage transcribing"] or (
+        not events[-1].startswith(b"question ")
+        or not {b"days", b"week"} <= set(events[-1].lower().rstrip(b"?.").split())
+    ):
+        raise RuntimeError("Quiet draft missing after restart")
 
 
 def registry() -> None:
@@ -138,6 +208,7 @@ if __name__ == "__main__":
     try:
         probes = {
             "voice": voice,
+            "recovery": recovery,
             "decline": decline_control,
             "registry": registry,
             "memory": memory,

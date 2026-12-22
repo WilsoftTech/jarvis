@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PINS = ROOT / "docs/releases/1.1.1.json"
 RELEASE = ROOT / "build/release"
+CANDIDATES = ("1.1.1", "1.1.2")
 
 
 def unique(pairs: list[tuple[str, object]]) -> dict:
@@ -33,10 +34,22 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def candidate_pins(candidate: str) -> dict:
+    if candidate not in CANDIDATES:
+        raise ValueError("Unknown candidate")
+    pins = read(PINS.with_name(f"{candidate}.json") if candidate != "1.1.1" else PINS)
+    if pins["to"] != candidate:
+        raise ValueError("Candidate mismatch")
+    return pins
+
+
 def preflight(folder: Path, pins: dict) -> None:
     if digest(folder / "jarvis-test-signing.cer") != pins["certificate"]:
         raise ValueError("Certificate mismatch")
-    for version in ("1.1.0", "1.1.1"):
+    pair = (pins["from"], pins["to"])
+    if pair not in (("1.1.0", "1.1.1"), ("1.1.1", "1.1.2")):
+        raise ValueError("Unknown release pair")
+    for version in pair:
         expected = pins["artifacts"][version]
         base = folder / version
         filename = f"JARVIS_{version}_x64-setup.exe"
@@ -83,12 +96,13 @@ def review(report: dict, pins: dict) -> dict:
 
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--candidate", choices=CANDIDATES, default="1.1.1")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--preflight", action="store_true")
     mode.add_argument("--results", type=Path, help="Completed Sandbox results directory")
     args = parser.parse_args(arguments)
     try:
-        pins = read(PINS)
+        pins = candidate_pins(args.candidate)
         preflight(RELEASE, pins)
         if args.preflight:
             print("Pinned test artifacts match. Sandbox verification still required.")

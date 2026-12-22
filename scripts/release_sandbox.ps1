@@ -25,8 +25,8 @@ if (-not (Test-Path (Join-Path $release 'jarvis-test-signing.cer'))) { throw 'Mi
 $stage = Join-Path $release "stage\$To"
 $manifest = (Get-FileHash (Join-Path $release "$To\release.json")).Hash
 if ($ReviewCandidate) {
-    if ($From -ne '1.1.0' -or $To -ne '1.1.1') { throw 'Review expects 1.1.0 to 1.1.1.' }
-    & (Join-Path $root '.venv\Scripts\python.exe') -B (Join-Path $PSScriptRoot 'review_release.py') --preflight
+    if ("$From/$To" -notin '1.1.0/1.1.1', '1.1.1/1.1.2') { throw 'Unknown review pair.' }
+    & (Join-Path $root '.venv\Scripts\python.exe') -B (Join-Path $PSScriptRoot 'review_release.py') --candidate $To --preflight
     if ($LASTEXITCODE -ne 0) { throw 'Candidate preflight failed.' }
 }
 if ((Get-FileHash (Join-Path $stage 'app\release.json')).Hash -ne $manifest) {
@@ -71,6 +71,6 @@ foreach ($c in $report.checks) { '{0}  {1}  {2}' -f $(if ($c.pass) { 'PASS' } el
 "$($report.passed) passed, $($report.failed) failed. Log: $(Join-Path $results 'lifecycle.log')"
 if ($report.failed) { exit 1 }
 if ($ReviewCandidate) {
-    & (Join-Path $root '.venv\Scripts\python.exe') -B (Join-Path $PSScriptRoot 'review_release.py') --results $results
+    & (Join-Path $root '.venv\Scripts\python.exe') -B (Join-Path $PSScriptRoot 'review_release.py') --candidate $To --results $results
     if ($LASTEXITCODE -ne 0) { throw 'Candidate evidence failed verification.' }
 }

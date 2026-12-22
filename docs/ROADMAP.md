@@ -1,6 +1,6 @@
 # JARVIS engineering roadmap
 
-**25 phases · 25 implementations complete**
+**29 phases · 29 implementations complete**
 
 Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately.
 
@@ -34,6 +34,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [26 · Windows signing workflow](phases/phase-26.md) | 100% complete | Offline argument checks, isolated output and simulated signing through Tauri and NSIS. Live signing, timestamp verification on a clean host and independent review remain open. |
 | [27 · Windows packaging callbacks](phases/phase-27.md) | 100% complete | Verified all eight offline callback routes. Production builds require each expected NSIS file. Live signing and clean Windows validation remain open. |
 | [28 · Offline payload verification](phases/phase-28.md) | 100% complete | Verified 6,198 staged files from a separate checkout environment across two test releases. Clean Windows installation checks and independent approval remain open. |
+| [29 · Installed voice and release readiness](phases/phase-29.md) | 100% complete | Test-signed 1.1.2 passed 63/63 offline Sandbox checks including simulated microphone loss, quiet speech on a new turn and rollback to 1.1.1. Physical acceptance and independent review remain open. |
 
 ## Proposals
 

@@ -19,6 +19,14 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 29 - Test the Windows voice update
+
+The local test installer is `build/release/1.1.2/JARVIS_1.1.2_x64-setup.exe`.
+It includes the Talk startup, quiet speech and prompt fixes. Use a separate
+Windows test account. The [Phase 29 guide](docs/phases/phase-29.md) covers
+the offline checks, physical microphone test and rollback to 1.1.1.
+This candidate is test-signed only.
+
 ## Phase 28 - Verify release files from a trusted checkout
 
 Run `.venv\Scripts\python.exe -I -B scripts/check_payload.py --staged`

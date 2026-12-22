@@ -1,0 +1,11 @@
+{
+  "candidate": "1.1.2",
+  "rollback": "1.1.1",
+  "source": "166ef0ba65cf09e7eb6d3340e60c8c8413c2aada",
+  "installer_sha256": "2703f278d86f48c72fcd3076204f9b5b61d6c163f2d6ee9e3b4962d29e35cdfd",
+  "sandbox_checks_passed": 63,
+  "signing": "test only",
+  "independent_review": "pending",
+  "physical_microphone_replacement": "deferred",
+  "production_approved": false
+}

@@ -32,14 +32,14 @@ def check_payload(root: Path, version: str, manifest_sha256: str) -> dict:
     return {"version": version, "manifest_sha256": manifest_sha256, "files": result.checked}
 
 
-def staged() -> list[dict]:
-    pins = review.read(review.PINS)
+def staged(candidate: str = "1.1.1") -> list[dict]:
+    pins = review.candidate_pins(candidate)
     review.preflight(review.RELEASE, pins)
     return [
         check_payload(
             review.RELEASE / "stage" / version, version, pins["artifacts"][version]["manifest"]
         )
-        for version in ("1.1.0", "1.1.1")
+        for version in (pins["from"], pins["to"])
     ]
 
 
@@ -48,6 +48,7 @@ def main(arguments: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--staged", action="store_true", help="Check both pinned test releases")
     mode.add_argument("--payload", type=Path, help="Directory containing app and runtime")
+    parser.add_argument("--candidate", choices=review.CANDIDATES)
     parser.add_argument("--version")
     parser.add_argument("--manifest-sha256", help="Digest established outside the payload")
     args = parser.parse_args(arguments)
@@ -55,8 +56,10 @@ def main(arguments: list[str] | None = None) -> int:
         if args.staged:
             if args.version is not None or args.manifest_sha256 is not None:
                 parser.error("--staged uses the tracked release record")
-            results = staged()
+            results = staged(args.candidate or "1.1.1")
         else:
+            if args.candidate:
+                parser.error("--candidate requires --staged")
             if not args.version or not args.manifest_sha256:
                 parser.error("--payload requires --version and --manifest-sha256")
             results = [check_payload(args.payload, args.version, args.manifest_sha256)]

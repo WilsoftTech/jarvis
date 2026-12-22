@@ -188,6 +188,7 @@ try {
     Add-Check 'verified offline model import' ($r.code -eq 0)
     $probes = @('registry', 'voice', 'decline')
     if ([version]$To -ge [version]'1.1.1') { $probes += @('memory', 'geometry') }
+    if ($To -eq '1.1.2') { $probes += 'recovery' }
     foreach ($probe in $probes) {
         $r = Invoke-Jarvis @('C:\Release\release_probe.py', $probe) -Fixture
         $detail = "exit $($r.code)"
