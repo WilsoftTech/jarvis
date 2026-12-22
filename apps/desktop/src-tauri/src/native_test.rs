@@ -36,6 +36,10 @@ fn exercise(app: &AppHandle) {
     tray_action(app, "show");
     until("reopened", || window.is_visible().unwrap());
     println!("Tray registered, dismissed and restored");
+    if std::env::var("JARVIS_TEST_DRAFT_ONLY").as_deref() == Ok("1") {
+        exercise_drafts(app, &window);
+        return;
+    }
     exercise_voice(app, &window);
     for (round, action) in ["Deny", "Approve once", "Approve once"]
         .into_iter()
@@ -100,6 +104,48 @@ fn exercise(app: &AppHandle) {
             std::fs::remove_file(&flag).unwrap();
             println!("Stopped during inference and latched the shared stop");
         }
+    }
+}
+
+// Test-only WebView. Use generated Windows speech and deny both synthetic reviews.
+fn exercise_drafts(app: &AppHandle, window: &WebviewWindow) {
+    let session = || app.state::<Shared>().lock().unwrap().snapshot();
+    let heard = || app.state::<Hearing>().lock().unwrap().snapshot();
+    for choice in ["Keep draft", "Use dictation"] {
+        window.eval(r#"{
+            const timer = setInterval(() => {
+                const input = document.querySelector("form input");
+                if (!input) return;
+                clearInterval(timer);
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,"Typed draft");
+                input.dispatchEvent(new Event("input",{bubbles:true}));
+            }, 50);
+        }"#).unwrap();
+        assert!(hear(app, "fixture how many days are in a week"));
+        until("dictation", || heard().0 == "off");
+        assert_eq!(heard().2, "question");
+        window.eval(format!(r#"{{
+            const timer = setInterval(() => {{
+                const button = [...document.querySelectorAll("button")].find(b=>b.textContent==="{choice}");
+                if (!button) return;
+                clearInterval(timer);
+                const input = document.querySelector("form input");
+                if (input.value !== "Typed draft" || document.querySelector("form button:enabled")
+                    || !document.querySelector("footer .mic:disabled")) return;
+                button.click();
+                setTimeout(() => document.querySelector("form").requestSubmit(), 200);
+            }}, 50);
+        }}"#)).unwrap();
+        until("selected draft review", || session().0 == "review");
+        let expected = if choice == "Keep draft" {
+            "Typed draft".to_string()
+        } else {
+            heard().3
+        };
+        assert_eq!(session().2, expected);
+        click(window, "Deny");
+        until("denied", || session().0 == "ready");
+        println!("{choice} reached review with the selected text and was denied");
     }
 }
 

@@ -93,7 +93,7 @@ def test_operator_results(installation, tmp_path, monkeypatch, answers, status):
 
 
 def test_file_changed_during_session(installation, tmp_path, monkeypatch):
-    def change():
+    def change(version):
         installation[0].write_bytes(b"changed")
         return dict.fromkeys(talk.STEPS, "pass")
 
@@ -114,3 +114,19 @@ def test_no_report_on_check_quit_or_redirect(installation, tmp_path, monkeypatch
 def test_missing_local_account_is_refused(monkeypatch):
     monkeypatch.delenv("LOCALAPPDATA", raising=False)
     assert talk.main(["--check-installed"]) == 1
+
+
+@pytest.mark.parametrize("installation", ["1.1.4"], indirect=True)
+@pytest.mark.parametrize(
+    "choice,status", [("pass", "pass"), ("skip", "incomplete"), ("fail", "fail")]
+)
+def test_draft_release_requires_both_choices(installation, tmp_path, monkeypatch, choice, status):
+    respond(monkeypatch, ["pass"] * 6 + ["pass", choice])
+    assert talk.main(["--candidate", "1.1.4", "--run"]) == (0 if status == "pass" else 1)
+    (path,) = (tmp_path / "build").glob("talk-1.1.4-*.json")
+    report = json.loads(path.read_text())
+    assert report["operator_result"] == status
+    assert report["operator_checks"]["use_dictation"] == choice
+    assert report["operator_checks"]["keep_draft"] == "pass"
+    assert "Draft one" not in path.read_text()
+    assert report["production_approved"] is False

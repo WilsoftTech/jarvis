@@ -13,6 +13,13 @@ See [ADR 035](docs/decisions/ADR-035.md).
 
 ## Windows test release verification
 
+The [1.1.4 release record](docs/releases/1.1.4.json) pairs the draft
+chooser with the 1.1.3 rollback. The offline guest enters synthetic text
+in its own installed window and checks that an unavailable microphone
+leaves the draft intact. A separate native test exercises both choices
+using generated speech and denies the resulting reviews. The operator
+guide adds two physical checks for 1.1.4. See [ADR 036](docs/decisions/ADR-036.md).
+
 The [1.1.3 release record](docs/releases/1.1.3.json) identifies both the
 test candidate and its 1.1.2 rollback. The build keeps a desktop executable
 per version. The installed desktop has its own digest because Tauri sets

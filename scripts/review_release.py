@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PINS = ROOT / "docs/releases/1.1.1.json"
 RELEASE = ROOT / "build/release"
-ROLLBACK = {"1.1.1": "1.1.0", "1.1.2": "1.1.1", "1.1.3": "1.1.2"}
+ROLLBACK = {"1.1.1": "1.1.0", "1.1.2": "1.1.1", "1.1.3": "1.1.2", "1.1.4": "1.1.3"}
 CANDIDATES = tuple(ROLLBACK)
 
 
@@ -53,7 +53,10 @@ def preflight(folder: Path, pins: dict) -> None:
     for version in pair:
         expected = pins["artifacts"][version]
         base = folder / version
-        if pins["to"] == "1.1.3" and digest(base / "jarvis-desktop.exe") != expected["desktop"]:
+        if (
+            pins["to"] in ("1.1.3", "1.1.4")
+            and digest(base / "jarvis-desktop.exe") != expected["desktop"]
+        ):
             raise ValueError("Desktop mismatch")
         filename = f"JARVIS_{version}_x64-setup.exe"
         if digest(base / filename) != expected["installer"]:

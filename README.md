@@ -19,9 +19,20 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 34 - Test draft protection on Windows
+
+The local test-signed installer is `build/release/1.1.4/JARVIS_1.1.4_x64-setup.exe`.
+It includes the draft chooser. Use the [1.1.4 guide](docs/phases/phase-34.md)
+to verify the files, set up Whisper in a separate test account and roll
+back to 1.1.3. After setup, run all eight operator checks from the checkout.
+
+```powershell
+.venv\Scripts\python.exe -I -B scripts/check_talk.py --candidate 1.1.4 --run
+```
+
 ## Phase 33 - Keep a typed draft when using Talk
 
-In the development desktop, a spoken question fills an empty box. If
+In 1.1.4 and the development desktop, a spoken question fills an empty box. If
 you already typed something, review the transcript above your draft.
 Choose **Keep draft** to keep your latest edits or **Use dictation** to
 replace them. Neither choice sends anything. See the

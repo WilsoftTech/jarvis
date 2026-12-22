@@ -66,7 +66,7 @@ function Install-Release([string]$Version) {
 }
 
 function Test-Integrity([string]$Version) {
-    if ($To -eq '1.1.3' -and $ReviewCandidate) {
+    if ($To -in '1.1.3', '1.1.4' -and $ReviewCandidate) {
         $desktopHash = (Get-FileHash (Join-Path $install 'jarvis-desktop.exe')).Hash.ToLowerInvariant()
         $matchesBuild = $desktopHash -eq $pins.artifacts.$Version.installed_desktop
         Add-Check "desktop $Version matches the packaged executable" $matchesBuild
@@ -95,7 +95,38 @@ function Get-PanelText([int]$ProcessId) {
     ($all | ForEach-Object { $_.Current.Name } | Where-Object { $_ }) -join ' | '
 }
 
-function Start-Desktop([string]$Expect, [string]$Label) {
+function Test-DraftAfterTalk([int]$ProcessId) {
+    # Only in the fresh guest with audio input disabled. Target this window, never the foreground.
+    $condition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $ProcessId)
+    $window = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst(
+        [System.Windows.Automation.TreeScope]::Children, $condition)
+    $scope = [System.Windows.Automation.TreeScope]::Descendants
+    $all = $window.FindAll($scope, [System.Windows.Automation.Condition]::TrueCondition)
+    $edit = $all | Where-Object { $_.Current.Name -eq 'Ask JARVIS' } | Select-Object -First 1
+    $talk = $all | Where-Object { $_.Current.Name -match 'Talk$' } | Select-Object -First 1
+    $review = $all | Where-Object { $_.Current.Name -like 'Review*' -and
+        $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button } | Select-Object -First 1
+    if (-not $edit -or -not $talk -or -not $review) { throw 'Draft controls unavailable' }
+    $value = $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+    $draft = 'Keep this unsent test question'
+    $value.SetValue($draft)
+    Start-Sleep -Milliseconds 750
+    if (-not $review.Current.IsEnabled -or $value.Current.Value -ne $draft) {
+        throw 'Draft was not accepted by the editor'
+    }
+    $talk.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $deadline = (Get-Date).AddSeconds(45)
+    do {
+        Start-Sleep -Milliseconds 400
+        $text = Get-PanelText $ProcessId
+        $notice = $text -match "Can't open the microphone|Microphone input stopped|No speech detected"
+    } until ($notice -or (Get-Date) -gt $deadline)
+    $preserved = $notice -and $review.Current.IsEnabled -and $value.Current.Value -eq $draft
+    Add-Check 'unavailable microphone preserves the unsent draft' $preserved
+}
+
+function Start-Desktop([string]$Expect, [string]$Label, [switch]$CheckDraft) {
     $p = Start-Process -FilePath (Join-Path $install 'jarvis-desktop.exe') -PassThru
     $text = ''
     $deadline = (Get-Date).AddSeconds(45)
@@ -108,7 +139,14 @@ function Start-Desktop([string]$Expect, [string]$Label) {
     if ($Label -like "desktop $To opens*") {
         Add-Check 'Talk and Do available in the desktop' ($text -like '*Talk*' -and $text -match '\bDo\b')
     }
-    if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; $p.WaitForExit(10000) | Out-Null }
+    try {
+        if ($CheckDraft) {
+            Start-Sleep -Seconds 3
+            Test-DraftAfterTalk $p.Id
+        }
+    } finally {
+        if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; $p.WaitForExit(10000) | Out-Null }
+    }
 }
 
 function Test-Remembered([string]$When) {
@@ -169,8 +207,8 @@ try {
     $script:trusted = $imported['Root'] -eq 'imported'
     $mode = "machine Root: $($imported['Root']); TrustedPublisher: $($imported['TrustedPublisher'])"
     Add-Check 'signature check mode recorded' $true $mode
-    if ($To -eq '1.1.3' -and $ReviewCandidate) {
-        $pins = Get-Content -LiteralPath (Join-Path $Release '1.1.3.json') -Raw | ConvertFrom-Json
+    if ($To -in '1.1.3', '1.1.4' -and $ReviewCandidate) {
+        $pins = Get-Content -LiteralPath (Join-Path $Release "$To.json") -Raw | ConvertFrom-Json
     }
     foreach ($v in $From, $To) {
         $setup = Join-Path $Release "$v\JARVIS_${v}_x64-setup.exe"
@@ -182,7 +220,7 @@ try {
             manifest = (Get-FileHash (Join-Path $Release "$v\release.json")).Hash.ToLowerInvariant()
             signature = $sig[1]
         }
-        if ($To -eq '1.1.3' -and $ReviewCandidate) {
+        if ($To -in '1.1.3', '1.1.4' -and $ReviewCandidate) {
             $artifacts[$v].desktop = (Get-FileHash (Join-Path $Release "$v\jarvis-desktop.exe")).Hash.ToLowerInvariant()
         }
         Add-Check "installer $v signed by the release certificate and checksum matches" ($sig[0] -and $sum -eq $hash) $sig[1]
@@ -199,10 +237,13 @@ try {
     Add-Check 'no model bundled, Windows speech selected' ($r.code -eq 1 -and $r.err -like '*Windows speech selected*')
     $r = Invoke-Jarvis @('apps.backend.voice.whisper', 'import', 'C:\VoiceModel\ggml-small.en-q5_1.bin')
     Add-Check 'verified offline model import' ($r.code -eq 0)
+    if ($To -eq '1.1.4' -and $ReviewCandidate) {
+        Start-Desktop 'How can I help?' 'desktop reopens with the imported model' -CheckDraft
+    }
     $probes = @('registry', 'voice', 'decline')
     if ([version]$To -ge [version]'1.1.1') { $probes += @('memory', 'geometry') }
-    if ($To -in '1.1.2', '1.1.3') { $probes += 'recovery' }
-    if ($To -eq '1.1.3') { $probes += 'control_loss' }
+    if ($To -in '1.1.2', '1.1.3', '1.1.4') { $probes += 'recovery' }
+    if ($To -in '1.1.3', '1.1.4') { $probes += 'control_loss' }
     foreach ($probe in $probes) {
         $r = Invoke-Jarvis @('C:\Release\release_probe.py', $probe) -Fixture
         $detail = "exit $($r.code)"

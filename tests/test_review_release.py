@@ -48,6 +48,24 @@ def test_voice_release_binds_both_desktops_and_control_loss(pins, report):
         review.review(report, pins)
 
 
+@pytest.mark.parametrize("pins", ["1.1.4"], indirect=True)
+def test_draft_candidate_requires_new_evidence_and_exact_rollback(pins, report):
+    previous = review.candidate_pins("1.1.3")
+    assert pins["artifacts"]["1.1.3"] == previous["artifacts"]["1.1.3"]
+    assert review.review(report, pins)["sandbox_checks_passed"] == 71
+    for name in (
+        "desktop reopens with the imported model",
+        "unavailable microphone preserves the unsent draft",
+    ):
+        changed = deepcopy(report)
+        check = next(item for item in changed["checks"] if item["name"] == name)
+        check["pass"] = False
+        with pytest.raises(ValueError):
+            review.review(changed, pins)
+    with pytest.raises(ValueError):
+        review.review(report, previous)
+
+
 def test_matching_checks_never_approve_or_copy_guest_text(report, pins):
     report["production_approved"] = True
     summary = review.review(report, pins)
@@ -105,7 +123,7 @@ def test_invalid_record(tmp_path, payload):
         review.read(path)
 
 
-@pytest.mark.parametrize("pins", ["1.1.1", "1.1.2", "1.1.3"], indirect=True)
+@pytest.mark.parametrize("pins", review.CANDIDATES, indirect=True)
 def test_preflight_rechecks_local_files_and_done_marker(
     tmp_path, monkeypatch, pins, report, capsys
 ):
@@ -118,7 +136,7 @@ def test_preflight_rechecks_local_files_and_done_marker(
     for version, record in pins["artifacts"].items():
         folder = tmp_path / version
         folder.mkdir()
-        if pins["to"] == "1.1.3":
+        if pins["to"] in ("1.1.3", "1.1.4"):
             desktop = folder / "jarvis-desktop.exe"
             desktop.write_bytes(b"desktop")
             record["desktop"] = review.digest(desktop)
