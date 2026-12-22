@@ -349,3 +349,82 @@ def test_cancel_during_model_check_never_starts_capture(monkeypatch, tmp_path):
             assert not speech.calls and not sink.getvalue()
 
     asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("mode", ["direct", "wake"])
+def test_spoken_request_is_text_only_and_reply_cannot_inject_events(mode):
+    events = []
+    calls = []
+
+    async def speech(kind, ready, **options):
+        calls.append(kind)
+        ready()
+        if kind == "speak":
+            assert len(options["text"]) <= 320
+            assert len(options["text"].encode()) <= 1024
+            return {"done": True}
+        return {"text": "Hey Jarvis" if kind == "wake" else "Open my files", "confidence": 0.9}
+
+    async def model(prompt):
+        assert prompt == "Open my files"
+        calls.append("generate")
+        return "No.\nquestion injected " + "😀" * 400
+
+    asyncio.run(turn(mode, "", lambda *event: events.append(event), speech, model=model))
+    assert calls == (["wake"] if mode == "wake" else []) + ["dictate", "generate", "speak"]
+    assert events[-2][0] == "reply" and events[-2][1].isprintable()
+    assert events[-1] == ("stage", "speaking")
+    assert all(event != "question" for event, _ in events)
+
+
+@pytest.mark.parametrize("error", [SpeechError, TimeoutError])
+def test_unavailable_conversation_is_private_and_does_not_fall_back_to_review(error):
+    async def dictate(ready, transcribing, **options):
+        ready()
+        transcribing()
+        return {"text": "private", "confidence": 0.9}
+
+    async def model(prompt):
+        raise error("private failure")
+
+    events = []
+    speech = FakeSpeech()
+    asyncio.run(
+        turn("direct", "", lambda *event: events.append(event), speech, dictate, model=model)
+    )
+    assert not speech.calls
+    assert events[-1][0] == "notice"
+    assert "private" not in str(events)
+
+
+def test_mute_cancels_generation_before_playback(tmp_path):
+    async def exercise():
+        started = asyncio.Event()
+
+        async def dictate(ready, transcribing, **options):
+            ready()
+            transcribing()
+            return {"text": "private", "confidence": 0.9}
+
+        async def model(prompt):
+            started.set()
+            await asyncio.Event().wait()
+
+        speech, sink = FakeSpeech(), io.BytesIO()
+        with request_pipe() as (source, writer):
+            writer.write(b"direct\n")
+            task = asyncio.create_task(
+                serve(source, sink, speech, tmp_path / "stop", dictate, model=model)
+            )
+            await asyncio.wait_for(started.wait(), 2)
+            writer.close()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(task, 2)
+        assert not speech.calls
+        assert sink.getvalue().splitlines() == [
+            b"stage opening",
+            b"stage listening",
+            b"stage transcribing",
+        ]
+
+    asyncio.run(exercise())

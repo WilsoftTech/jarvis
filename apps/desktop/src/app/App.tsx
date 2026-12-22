@@ -110,7 +110,7 @@ export function App() {
   const canAsk = (phase === "ready" || phase === "answer" || phase === "failed") && !tasking;
   const live = stage !== "off";
   const choosing = canAsk && pending !== null;
-  const canSend = connected && !waiting && (!live || stage === "speaking") && !choosing && !!draft.trim();
+  const canSend = connected && !waiting && !live && !choosing && !!draft.trim();
   const cue = connected && canAsk ? voiceCue[stage] : undefined;
   const micOn = stage === "opening" || stage === "wake" || stage === "listening";
   const graphics = graphicsSupport();
@@ -172,7 +172,7 @@ export function App() {
         </motion.div> : <motion.div key={`home-${phase}`} className="home" {...fade}>
           <h1>{phase === "ready" ? `${greeting(new Date().getHours())}.` : labels[phase]}</h1>
           {text && <article tabIndex={0}>{text}</article>}
-          {phase === "ready" && <p>{labels.ready} Ask a question on this PC. You’ll review it before it goes to Qwen.</p>}
+          {phase === "ready" && <p>{labels.ready} Talk for a spoken answer from this PC, or type a question to review.</p>}
           {phase === "failed" && <p>Review expired or local inference failed. Check the backend extra and Ollama.</p>}
           {phase === "unavailable" && <p>This installation could not prepare its data, which may come from a newer release. Run the release status command from the deployment guide, then reinstall or restore a backup.</p>}
           {phase === "stopped" && <p>Requests are locked. Run python -m apps.backend.emergency clear, then exit from the tray and reopen.</p>}
@@ -186,15 +186,15 @@ export function App() {
       {error && <motion.div key="error" className="toast error" role="alert"
         initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>{error}</motion.div>}
     </AnimatePresence>
-    {!live && (heardKind === "reply" || heardKind === "notice") &&
+    {canAsk && !live && (heardKind === "reply" || heardKind === "notice") &&
       <div aria-live="polite" className="heard">
         {connected && !hidden && canAsk && preview && <div className="preview">Heard “{preview}”</div>}
         {heardKind === "reply" ? "JARVIS said: " : ""}{heardText}</div>}
     {canAsk && <form onSubmit={e => { e.preventDefault(); if (canSend) void act("propose", { question: draft }); }}>
       <input ref={editor} aria-label="Ask JARVIS" placeholder="Ask JARVIS…" spellCheck={false} autoComplete="off" maxLength={1024}
         value={draft} onChange={e => { const text = e.target.value; setDraft(current => ({ ...current, text })); }}/>
-      <button className="primary" disabled={!canSend}>Review ↗</button>
-      <button type="button" className="doIt" title="Plan steps in registered apps" disabled={!canSend}
+      <button hidden={live} className="primary" disabled={!canSend}>Review ↗</button>
+      <button hidden={live} type="button" className="doIt" title="Plan steps in registered apps" disabled={!canSend}
         onClick={() => void act("act", { request: draft })}>Do</button>
     </form>}
     {choosing && <div className="actions" role="group" aria-label="Choose draft">
@@ -211,8 +211,8 @@ export function App() {
     {canAsk && !choosing && <div className="voiceOptions">
       <label className="speakToggle"><input type="checkbox" checked={wake} disabled={live}
         onChange={e => setWake(e.target.checked)}/> Require “Hey Jarvis”</label>
-      <label className="speakToggle"><input type="checkbox" checked={speakReplies}
-      onChange={e => void invoke("speak_replies", { on: e.target.checked })}/> Speak replies aloud</label>
+      <label className="speakToggle"><input type="checkbox" checked={speakReplies} disabled={live}
+      onChange={e => void invoke("speak_replies", { on: e.target.checked })}/> Read typed replies</label>
     </div>}
     {phase === "review" && <div className="actions">
       <button disabled={waiting} onClick={() => act("decide", { id, approve: false })}>Deny</button>

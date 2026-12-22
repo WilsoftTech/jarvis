@@ -156,7 +156,11 @@ def run(kind, text, result, wake=HEARD_WAKE):
         transcribing()
         return wake if kw.get("wake") else result
 
-    asyncio.run(turn(kind, text, lambda *e: events.append(e), speech, dictate))
+    async def model(question):
+        speech.calls.append(("local", question))
+        return "Local answer"
+
+    asyncio.run(turn(kind, text, lambda *e: events.append(e), speech, dictate, model=model))
     return events, speech.calls
 
 
@@ -457,15 +461,17 @@ def test_cancel_during_transcription_aborts_after_microphone_closed(monkeypatch)
     asyncio.run(exercise())
 
 
-def test_direct_accepts_one_question_without_wake_and_keeps_review():
+def test_direct_answers_one_question_aloud_without_wake_or_review():
     events, calls = run("direct", "", {"text": "Where is Paris?", "confidence": 0.7})
     assert events == [
         ("stage", "opening"),
         ("stage", "listening"),
         ("stage", "transcribing"),
-        ("question", "Where is Paris?"),
+        ("heard", "Where is Paris?"),
+        ("reply", "Local answer"),
+        ("stage", "speaking"),
     ]
-    assert not calls
+    assert calls == [("local", "Where is Paris?"), "speak"]
 
 
 def test_optional_wake_and_low_scores_are_preview_only():
@@ -541,7 +547,7 @@ def test_direct_local_clock_is_spoken_without_model_review(question):
         "What time is my appointment?",
     ],
 )
-def test_qualified_time_questions_remain_for_review(question):
+def test_qualified_time_questions_go_to_text_only_model(question):
     events, calls = run("direct", "", {"text": question, "confidence": 0.9})
-    assert not calls
-    assert events[-1] == ("question", question)
+    assert calls == [("local", question), "speak"]
+    assert ("reply", "Local answer") in events

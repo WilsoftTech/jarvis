@@ -196,7 +196,7 @@ def run_states(browser: Browser, out: Path, checks: Checks) -> None:
                 "opening": "Opening microphone…",
                 "wake": "Say “Hey Jarvis”",
                 "listening": "Speak now",
-                "transcribing": "Transcribing…",
+                "transcribing": "Processing…",
             }.get(name)
             if expected:
                 heading = page.locator(".home h1")
@@ -227,7 +227,7 @@ def check_dictation(page: Page, size: tuple[int, int], out: Path, checks: Checks
     set_host(page, {"voice": ["listening", 11, "", "", False]})
     box.fill("Typed while listening")
     checks.check(
-        f"{label} blocks submission during capture", review.is_disabled() and task.is_disabled()
+        f"{label} blocks submission during capture", review.is_hidden() and task.is_hidden()
     )
     spoken = "How many days are in a week?"
     set_host(page, {"voice": ["off", 11, "question", spoken, False]})
@@ -288,6 +288,24 @@ def check_dictation(page: Page, size: tuple[int, int], out: Path, checks: Checks
 def check_talk(page: Page, size: tuple[int, int], out: Path, checks: Checks) -> None:
     label = f"{size[0]}x{size[1]} Talk"
     toggle = page.get_by_label("Require “Hey Jarvis”")
+    box = page.get_by_label("Ask JARVIS", exact=True)
+    box.fill("Unsent draft")
+    set_host(page, {"voice": ["speaking", 16, "", "", False, None, ""]})
+    checks.check(
+        f"{label} no approval during voice",
+        page.locator("form .primary").is_hidden() and not page.locator(".approve").count(),
+    )
+    set_host(page, {"voice": ["off", 16, "reply", "Answer " * 45, False, None, "Spoken question"]})
+    checks.check(
+        f"{label} answer keeps typed draft",
+        box.input_value() == "Unsent draft"
+        and page.locator(".heard").is_visible()
+        and fits(page)[0]
+        and page.evaluate(
+            "() => !window.__host.calls.some(([cmd]) => ['propose','act','decide','step'].includes(cmd))"
+        ),
+    )
+    box.fill("")
     for wake in (False, True):
         if wake:
             toggle.check()

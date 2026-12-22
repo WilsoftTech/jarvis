@@ -4,9 +4,9 @@ Wilsoft Labs aims to deliver responsive, private assistance on Windows. Keep nor
 
 ## Desktop Talk
 
-The host maps a session checkbox to one fixed worker request, `direct` by default or `wake`. A legacy `listen` request still uses the wake filter. Whisper sends levels derived from each 100 ms PCM buffer. Windows speech reports its own input level. Only the current turn can update the meter, and the host clears it on stage changes. After successful exit, a command or rejected recognition can show a short preview for eight seconds. Accepted questions use the existing editor. See [ADR 037](docs/decisions/ADR-037.md).
+The host maps a session checkbox to one fixed worker request, `direct` by default or `wake`. A legacy `listen` request still uses the wake filter. Whisper sends levels derived from each 100 ms PCM buffer. Windows speech reports its own input level. Only the current turn can update the meter, and the host clears it on stage changes. After successful exit, a spoken turn or rejected recognition can show a short preview for eight seconds. Talk authorizes one local spoken answer. After capture, the worker sends a confident question to the existing text-only loopback provider. The mic-off processing stage covers transcription and generation. Fixed commands stay local to the worker. The editor handles typed questions and legacy dictation separately. See [ADR 037](docs/decisions/ADR-037.md) and [ADR 038](docs/decisions/ADR-038.md).
 
-Talk and the approved desktop question worker share a whole-question matcher for local time. Talk speaks a matched clock answer directly. An approved typed or edited clock question bypasses generation and follows the existing spoken-reply preference. Questions naming another location or combining requests stay on the ordinary review path.
+Talk and the approved desktop question worker share a whole-question matcher for local time. Talk speaks a matched clock answer directly. An approved typed or edited clock question bypasses generation and follows the existing spoken-reply preference. Other questions follow the original input channel, spoken or typed.
 
 ## Dictation and the local editor
 

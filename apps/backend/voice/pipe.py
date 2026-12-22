@@ -7,7 +7,7 @@ the speech child and releases the microphone. stdout carries short lines, one ev
     level <0..100>          device level while capturing
     heard <preview>         temporary display only, never a question
     question <transcript>   a dictated question for the operator to edit and review
-    reply <text>            a local command answer, also spoken
+    reply <text>            a local answer, also spoken
     notice <text>           why the turn ended without a result
 
 `direct` asks for one utterance. `wake` requires a wake phrase first. Legacy `listen`
@@ -16,8 +16,8 @@ With the optional local Whisper model installed, the wake phrase and the utteran
 held in memory and transcribed offline after the microphone closes (`transcribing`).
 Otherwise Windows speech recognizes both.
 `speak <text>` reads a reply aloud. `fixture <utterance>` and `render <text>` use generated
-audio and memory output instead of devices, for checks only. Nothing here sends text to a
-model, runs an action or writes audio or transcripts anywhere but the parent's pipe.
+audio and memory output instead of devices, for checks only. Only direct and wake turns
+may send recognized questions to the local text-only provider. No action dispatch.
 """
 
 import asyncio
@@ -32,7 +32,7 @@ from typing import BinaryIO, Protocol
 
 from .. import emergency
 from . import whisper
-from .session import WAKE_CONFIDENCE, asks_local_time, recognized, reply
+from .session import WAKE_CONFIDENCE, ask, asks_local_time, recognized, reply
 from .windows import SpeechError, operate
 
 REQUEST_BYTES = 2048
@@ -97,6 +97,8 @@ async def turn(
     emit: Callable[[str, str], None],
     speech: Speech,
     dictate: Dictate | None = None,
+    *,
+    model: Callable[[str], Awaitable[str]] = ask,
 ) -> None:
     if kind in {"speak", "render"}:
         words = clean(text, SPOKEN_CHARS)
@@ -109,6 +111,13 @@ async def turn(
     fixture = text if kind == "fixture" else None
     interactive = kind in {"direct", "wake"}
     local = fixture is None and dictate is not None
+
+    processing_started = None
+
+    def processing() -> None:
+        nonlocal processing_started
+        processing_started = asyncio.get_running_loop().time()
+        emit("stage", "transcribing")
 
     def level(value: int) -> None:
         emit("level", str(value))
@@ -126,9 +135,7 @@ async def turn(
 
         options = {"on_level": level} if interactive else {}
         if local and dictate is not None:
-            return await dictate(
-                ready, lambda: emit("stage", "transcribing"), wake=waking, **options
-            )
+            return await dictate(ready, processing, wake=waking, **options)
         sample = "Hey Jarvis" if waking and fixture is not None else fixture
         return await speech("wake" if waking else "dictate", ready, fixture=sample, **options)
 
@@ -170,11 +177,29 @@ async def turn(
     if command == "cancel":
         emit("notice", "Cancelled.")
         return
-    if not command:
+    if command:
+        answer = reply(command, datetime.now())
+    elif interactive:
+        # The desktop job bounds the whole mic-off processing stage to 30 seconds.
+        if processing_started is None:
+            processing()
+        try:
+            async with asyncio.timeout_at(processing_started + 27):
+                generated = await model(heard)
+            # Keep one printable line within both the speaker and host byte limits.
+            answer = clean(generated, SPOKEN_CHARS + 1)
+            if not answer:
+                raise SpeechError
+            if len(answer) > SPOKEN_CHARS or len(answer.encode()) > 1024:
+                prefix = answer[: SPOKEN_CHARS - 1].encode()[:1021].decode(errors="ignore")
+                answer = (prefix.rpartition(" ")[0] or prefix) + "…"
+        except (SpeechError, TimeoutError):
+            emit("notice", "No local answer. Check Ollama or try a shorter question.")
+            return
+    else:
         emit("question", heard)
         return
     preview(result)
-    answer = reply(command, datetime.now())
     emit("reply", answer)
     mode = "speak" if fixture is None else "render"
     spoken = await speech(mode, lambda: emit("stage", "speaking"), text=answer)
@@ -190,6 +215,7 @@ async def serve(
     dictate: Dictate | None = None,
     *,
     select_engine: bool = False,
+    model: Callable[[str], Awaitable[str]] = ask,
 ) -> None:
     """Run one request. Known capture failures produce only a fixed notice."""
     emergency.require_clear(flag)
@@ -209,7 +235,7 @@ async def serve(
         if use_whisper and await asyncio.to_thread(whisper.installed):
             engine = whisper.dictate
         try:
-            await turn(kind, text, emit, speech, engine)
+            await turn(kind, text, emit, speech, engine, model=model)
         except whisper.InputUnavailable:
             emit(
                 "notice",

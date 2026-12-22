@@ -92,7 +92,7 @@ async def synthetic_listen(
     sink = io.BytesIO()
     with patch.object(whisper, "microphone", capture):
         try:
-            await pipe.serve(Request(request), sink, forbidden, select_engine=True)
+            await pipe.serve(Request(request), sink, forbidden, select_engine=True, model=forbidden)
         finally:
             finished.set()
     return sink.getvalue().splitlines()

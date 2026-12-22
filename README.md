@@ -21,9 +21,9 @@ Use the installed Python minor version for the bootstrap. Setup syncs from uv.lo
 
 ## Phase 35 - Talk without a wake phrase
 
-Press **Talk**, wait for **Speak now**, and ask your question. The meter shows the input level during capture. Check the text in the editor before choosing **Review**. For the old two-step flow, enable **Require “Hey Jarvis”** for this session. The [Phase 35 guide](docs/phases/phase-35.md) covers recognition feedback and troubleshooting. This change is in the development build.
+Press **Talk**, wait for **Speak now**, and ask your question. The meter shows the input level during capture. Talk sends a recognized question directly to local Qwen and speaks the reply. No review is needed. It leaves typed drafts alone. Use **Mute** to stop. For the old two-step flow, enable **Require “Hey Jarvis”** for this session. The [Phase 35 guide](docs/phases/phase-35.md) covers recognition feedback and troubleshooting. This change is in the development build.
 
-For a spoken clock answer, press **Talk** and ask “What time is it?” or “Hey Jarvis, what’s the time?” JARVIS uses the PC clock. To hear reviewed answers too, check **Speak replies aloud**. This setting starts off each session.
+For a spoken clock answer, press **Talk** and ask “What time is it?” or “Hey Jarvis, what’s the time?” JARVIS uses the PC clock. To hear reviewed typed answers too, check **Read typed replies**. This setting starts off each session.
 
 ## Phase 34 - Test draft protection on Windows
 
@@ -38,7 +38,7 @@ back to 1.1.3. After setup, run all eight operator checks from the checkout.
 
 ## Phase 33 - Keep a typed draft when using Talk
 
-In 1.1.4 and the development desktop, a spoken question fills an empty box. If
+In the 1.1.4 installer, a spoken question fills an empty box. If
 you already typed something, review the transcript above your draft.
 Choose **Keep draft** to keep your latest edits or **Use dictation** to
 replace them. Neither choice sends anything. See the
@@ -127,7 +127,7 @@ the input volume and wait for the listening prompt before speaking.
 The [voice troubleshooting guide](docs/phases/phase-22.md)
 also covers a startup failure that can occur before capture begins.
 
-If the microphone disconnects or a turn stalls, wait for the microphone indicator to switch off, check the Windows default input and press **Talk** again. JARVIS never retries capture automatically. A successful question stays editable until you send it. See [Phase 22](docs/phases/phase-22.md) for verification and performance results.
+If the microphone disconnects or a turn stalls, wait for the microphone indicator to switch off, check the Windows default input and press **Talk** again. JARVIS never retries capture automatically. The development build answers spoken questions directly. See [Phase 22](docs/phases/phase-22.md) for verification and performance results.
 
 ## Phase 21 - Windows continuous integration
 
@@ -147,7 +147,7 @@ The assistant can now act in applications you register. Register Notepad or Calc
 
 ## Phase 16 · Voice in the assistant
 
-The floating assistant can now listen. Select **🎙 Talk** and follow the prompt. Time, date, hello and help are answered on this PC. Any other question lands in the question box for you to correct and **Review**. Nothing is sent without your click. **■ Mute**, Esc and the emergency stop close the microphone at once. **Speak replies aloud** is off by default. Phase 16 is **100% complete** with generated audio. Physical microphone checks remain for the operator. See the [Phase 16 guide](docs/phases/phase-16.md).
+The floating assistant can now listen. Select **🎙 Talk** and follow the prompt. Time, date, hello and help are answered on this PC. Phase 16 used a transcript review. See Phase 35 for direct spoken answers. **■ Mute**, Esc and the emergency stop close the microphone at once. **Speak replies aloud** is off by default. Phase 16 is **100% complete** with generated audio. Physical microphone checks remain for the operator. See the [Phase 16 guide](docs/phases/phase-16.md).
 
 ## Phase 15 · Production release
 
