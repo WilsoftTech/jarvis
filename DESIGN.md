@@ -2,6 +2,17 @@
 
 Wilsoft Labs aims to deliver responsive, private assistance on Windows. Keep normal processing local, make actions visible and reversible where possible, and keep the user in control when a component fails.
 
+## Windows test release verification
+
+The [1.1.3 release record](docs/releases/1.1.3.json) identifies both the
+test candidate and its 1.1.2 rollback. The build keeps a desktop executable
+per version. The installed desktop has its own digest because Tauri sets
+the NSIS bundle marker during packaging. The guided Talk checker selects
+the digest for the requested version and location. The release review
+checks each installed desktop before launching it and requires the installed
+worker to cancel a simulated listening turn on loss of its control pipe.
+See [ADR 034](docs/decisions/ADR-034.md).
+
 ## Voice interruption
 
 The worker treats a failed read on the host control pipe as cancellation.

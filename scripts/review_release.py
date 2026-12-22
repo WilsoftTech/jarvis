@@ -8,7 +8,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PINS = ROOT / "docs/releases/1.1.1.json"
 RELEASE = ROOT / "build/release"
-CANDIDATES = ("1.1.1", "1.1.2")
+ROLLBACK = {"1.1.1": "1.1.0", "1.1.2": "1.1.1", "1.1.3": "1.1.2"}
+CANDIDATES = tuple(ROLLBACK)
 
 
 def unique(pairs: list[tuple[str, object]]) -> dict:
@@ -38,7 +39,7 @@ def candidate_pins(candidate: str) -> dict:
     if candidate not in CANDIDATES:
         raise ValueError("Unknown candidate")
     pins = read(PINS.with_name(f"{candidate}.json") if candidate != "1.1.1" else PINS)
-    if pins["to"] != candidate:
+    if pins["to"] != candidate or pins["from"] != ROLLBACK[candidate]:
         raise ValueError("Candidate mismatch")
     return pins
 
@@ -47,11 +48,13 @@ def preflight(folder: Path, pins: dict) -> None:
     if digest(folder / "jarvis-test-signing.cer") != pins["certificate"]:
         raise ValueError("Certificate mismatch")
     pair = (pins["from"], pins["to"])
-    if pair not in (("1.1.0", "1.1.1"), ("1.1.1", "1.1.2")):
+    if ROLLBACK[pins["to"]] != pins["from"]:
         raise ValueError("Unknown release pair")
     for version in pair:
         expected = pins["artifacts"][version]
         base = folder / version
+        if pins["to"] == "1.1.3" and digest(base / "jarvis-desktop.exe") != expected["desktop"]:
+            raise ValueError("Desktop mismatch")
         filename = f"JARVIS_{version}_x64-setup.exe"
         if digest(base / filename) != expected["installer"]:
             raise ValueError("Installer mismatch")

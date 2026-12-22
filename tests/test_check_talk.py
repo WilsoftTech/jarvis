@@ -9,7 +9,8 @@ from scripts import check_talk as talk
 
 
 @pytest.fixture
-def installation(tmp_path, monkeypatch):
+def installation(tmp_path, monkeypatch, request):
+    version = getattr(request, "param", talk.VERSION)
     base = tmp_path / "private-name"
     root = base / "JARVIS"
     app = root / "app"
@@ -19,9 +20,7 @@ def installation(tmp_path, monkeypatch):
     (app / "code.py").write_text("raise RuntimeError")
     manifest = app / "release.json"
     manifest.write_text(
-        json.dumps(
-            talk.check_payload.release.build_manifest(root, version=talk.VERSION, python="3")
-        )
+        json.dumps(talk.check_payload.release.build_manifest(root, version=version, python="3"))
     )
     desktop = root / talk.DESKTOP
     desktop.write_bytes(b"desktop")
@@ -30,11 +29,12 @@ def installation(tmp_path, monkeypatch):
     model.write_bytes(b"model")
     monkeypatch.setenv("LOCALAPPDATA", str(base))
     monkeypatch.setattr(talk.review_release, "ROOT", tmp_path)
-    monkeypatch.setattr(talk, "DESKTOP_SHA256", talk.review_release.digest(desktop))
     monkeypatch.setattr(talk.whisper, "SHA256", talk.review_release.digest(model))
     record = {"manifest": talk.review_release.digest(manifest), "installer": "e" * 64}
+    record["installed_desktop"] = talk.review_release.digest(desktop)
+    record["desktop"] = "0" * 64
     monkeypatch.setattr(
-        talk.review_release, "candidate_pins", lambda version: {"artifacts": {version: record}}
+        talk.review_release, "candidate_pins", lambda pair: {"artifacts": {version: record}}
     )
     monkeypatch.setattr(talk.sys, "stdin", io.StringIO())
     monkeypatch.setattr(talk.sys.stdin, "isatty", lambda: True)
@@ -44,6 +44,19 @@ def installation(tmp_path, monkeypatch):
 def respond(monkeypatch, answers):
     replies = iter(answers)
     monkeypatch.setattr("builtins.input", lambda _: next(replies))
+
+
+@pytest.mark.parametrize("installation", ["1.1.3"], indirect=True)
+def test_new_candidate_requires_explicit_version_and_its_desktop(
+    installation, tmp_path, monkeypatch
+):
+    respond(monkeypatch, ["pass"] * 6)
+    assert talk.main(["--check-installed"]) == 1
+    assert talk.main(["--candidate", "1.1.3", "--run"]) == 0
+    (path,) = (tmp_path / "build").glob("talk-1.1.3-*.json")
+    report = json.loads(path.read_text())
+    assert report["version"] == "1.1.3"
+    assert report["desktop_sha256"] == talk.review_release.digest(installation[0])
 
 
 @pytest.mark.parametrize("index", range(4))

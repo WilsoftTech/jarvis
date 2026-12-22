@@ -116,6 +116,38 @@ def recovery() -> None:
         raise RuntimeError("Quiet draft missing after restart")
 
 
+def control_loss() -> None:
+    """Interrupt an active synthetic read through the installed cancellation watcher."""
+    listening = threading.Event()
+    released = threading.Event()
+    sink = io.BytesIO()
+
+    class Request(io.BytesIO):
+        def read(self, size: int = -1) -> bytes:
+            if not listening.wait(5):
+                return b""
+            raise BrokenPipeError
+
+    async def capture(ready, transcribing, *, wake=False):
+        ready()
+        listening.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            released.set()
+
+    async def exercise() -> None:
+        work = pipe.serve(Request(b"listen\n"), sink, dictate=capture)
+        try:
+            await asyncio.wait_for(work, 10)
+        except asyncio.CancelledError:
+            if released.is_set() and sink.getvalue() == b"stage opening\nstage wake\n":
+                return
+        raise RuntimeError("Control loss did not cancel a listening turn")
+
+    asyncio.run(exercise())
+
+
 def registry() -> None:
     # Send the exact binary protocol used by the Rust worker, without console encoding.
     result = subprocess.run(
@@ -209,6 +241,7 @@ if __name__ == "__main__":
         probes = {
             "voice": voice,
             "recovery": recovery,
+            "control_loss": control_loss,
             "decline": decline_control,
             "registry": registry,
             "memory": memory,

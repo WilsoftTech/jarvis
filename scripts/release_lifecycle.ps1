@@ -66,6 +66,13 @@ function Install-Release([string]$Version) {
 }
 
 function Test-Integrity([string]$Version) {
+    if ($To -eq '1.1.3' -and $ReviewCandidate) {
+        $desktopHash = (Get-FileHash (Join-Path $install 'jarvis-desktop.exe')).Hash.ToLowerInvariant()
+        $matchesBuild = $desktopHash -eq $pins.artifacts.$Version.installed_desktop
+        Add-Check "desktop $Version matches the packaged executable" $matchesBuild
+        if (-not $matchesBuild) { throw 'Desktop mismatch' }
+        $artifacts[$Version].installed_desktop = $desktopHash
+    }
     $installedHash = (Get-FileHash (Join-Path $install 'app\release.json')).Hash
     $expectedHash = (Get-FileHash (Join-Path $Release "$Version\release.json")).Hash
     Add-Check "installed manifest matches $Version build" ($installedHash -eq $expectedHash)
@@ -162,6 +169,9 @@ try {
     $script:trusted = $imported['Root'] -eq 'imported'
     $mode = "machine Root: $($imported['Root']); TrustedPublisher: $($imported['TrustedPublisher'])"
     Add-Check 'signature check mode recorded' $true $mode
+    if ($To -eq '1.1.3' -and $ReviewCandidate) {
+        $pins = Get-Content -LiteralPath (Join-Path $Release '1.1.3.json') -Raw | ConvertFrom-Json
+    }
     foreach ($v in $From, $To) {
         $setup = Join-Path $Release "$v\JARVIS_${v}_x64-setup.exe"
         $sig = Test-Signature $setup
@@ -171,6 +181,9 @@ try {
             installer = $hash
             manifest = (Get-FileHash (Join-Path $Release "$v\release.json")).Hash.ToLowerInvariant()
             signature = $sig[1]
+        }
+        if ($To -eq '1.1.3' -and $ReviewCandidate) {
+            $artifacts[$v].desktop = (Get-FileHash (Join-Path $Release "$v\jarvis-desktop.exe")).Hash.ToLowerInvariant()
         }
         Add-Check "installer $v signed by the release certificate and checksum matches" ($sig[0] -and $sum -eq $hash) $sig[1]
         if (-not $sig[0] -or $sum -ne $hash) { throw 'Refusing an unverified installer' }
@@ -188,7 +201,8 @@ try {
     Add-Check 'verified offline model import' ($r.code -eq 0)
     $probes = @('registry', 'voice', 'decline')
     if ([version]$To -ge [version]'1.1.1') { $probes += @('memory', 'geometry') }
-    if ($To -eq '1.1.2') { $probes += 'recovery' }
+    if ($To -in '1.1.2', '1.1.3') { $probes += 'recovery' }
+    if ($To -eq '1.1.3') { $probes += 'control_loss' }
     foreach ($probe in $probes) {
         $r = Invoke-Jarvis @('C:\Release\release_probe.py', $probe) -Fixture
         $detail = "exit $($r.code)"

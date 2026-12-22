@@ -7,6 +7,29 @@ import pytest
 from scripts import check_payload, release_probe, review_release
 
 
+def test_installed_control_loss_probe(tmp_path, monkeypatch):
+    original = release_probe.pipe.serve
+
+    async def isolated(source, sink, **kwargs):
+        await original(source, sink, flag=tmp_path / "stop", **kwargs)
+
+    monkeypatch.setattr(release_probe.pipe, "serve", isolated)
+    release_probe.control_loss()
+
+
+@pytest.mark.parametrize("extra", [b"", b"question private\n"])
+def test_control_loss_probe_rejects_success_or_pending_draft(monkeypatch, extra):
+    async def invalid(source, sink, **kwargs):
+        sink.write(b"stage opening\nstage wake\n" + extra)
+        if extra:
+            raise release_probe.asyncio.CancelledError
+
+    monkeypatch.setattr(release_probe.pipe, "serve", invalid)
+    with pytest.raises(RuntimeError, match="Control loss") as error:
+        release_probe.control_loss()
+    assert "private" not in str(error.value)
+
+
 def test_candidate_uses_previous_installer_and_requires_recovery(monkeypatch):
     pins = review_release.candidate_pins("1.1.2")
     old = review_release.candidate_pins("1.1.1")

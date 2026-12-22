@@ -9,8 +9,8 @@ from scripts import review_release as review
 
 
 @pytest.fixture
-def pins():
-    return review.read(review.PINS)
+def pins(request):
+    return review.candidate_pins(getattr(request, "param", "1.1.1"))
 
 
 @pytest.fixture
@@ -22,6 +22,30 @@ def report(pins):
         checks=[{"name": n, "pass": True, "detail": "private"} for n in pins["checks"]],
     )
     return evidence
+
+
+@pytest.mark.parametrize("pins", ["1.1.3"], indirect=True)
+def test_voice_release_binds_both_desktops_and_control_loss(pins, report):
+    previous = review.candidate_pins("1.1.2")["artifacts"]["1.1.2"]
+    assert previous.items() <= pins["artifacts"]["1.1.2"].items()
+    assert pins["checks"].count("installed control_loss fixture") == 1
+    assert pins["checks"].count("installed recovery fixture") == 1
+    assert review.review(report, pins)["sandbox_checks_passed"] == 69
+    for version, count in (("1.1.2", 2), ("1.1.3", 3)):
+        assert pins["checks"].count(f"desktop {version} matches the packaged executable") == count
+        assert (
+            pins["artifacts"][version]["desktop"] != pins["artifacts"][version]["installed_desktop"]
+        )
+        for field in ("desktop", "installed_desktop"):
+            altered = deepcopy(report)
+            altered["artifacts"][version][field] = "0" * 64
+            with pytest.raises(ValueError):
+                review.review(altered, pins)
+    report["checks"] = [
+        c for c in report["checks"] if c["name"] != "installed control_loss fixture"
+    ]
+    with pytest.raises(ValueError):
+        review.review(report, pins)
 
 
 def test_matching_checks_never_approve_or_copy_guest_text(report, pins):
@@ -81,11 +105,12 @@ def test_invalid_record(tmp_path, payload):
         review.read(path)
 
 
+@pytest.mark.parametrize("pins", ["1.1.1", "1.1.2", "1.1.3"], indirect=True)
 def test_preflight_rechecks_local_files_and_done_marker(
     tmp_path, monkeypatch, pins, report, capsys
 ):
     monkeypatch.setattr(review, "RELEASE", tmp_path)
-    monkeypatch.setattr(review, "PINS", tmp_path / "pins.json")
+    monkeypatch.setattr(review, "PINS", tmp_path / "1.1.1.json")
     certificate = tmp_path / "jarvis-test-signing.cer"
     certificate.write_bytes(b"fixture")
     pins["certificate"] = review.digest(certificate)
@@ -93,6 +118,11 @@ def test_preflight_rechecks_local_files_and_done_marker(
     for version, record in pins["artifacts"].items():
         folder = tmp_path / version
         folder.mkdir()
+        if pins["to"] == "1.1.3":
+            desktop = folder / "jarvis-desktop.exe"
+            desktop.write_bytes(b"desktop")
+            record["desktop"] = review.digest(desktop)
+            files.append(desktop)
         exe = folder / f"JARVIS_{version}_x64-setup.exe"
         exe.write_text(version)
         manifest = folder / "release.json"
@@ -101,11 +131,11 @@ def test_preflight_rechecks_local_files_and_done_marker(
         sums = folder / "SHA256SUMS.txt"
         sums.write_text(f"{record['installer']}  {exe.name}\n")
         files.extend([exe, manifest, sums])
-    review.PINS.write_text(json.dumps(pins))
+    (tmp_path / f"{pins['to']}.json").write_text(json.dumps(pins))
     report["artifacts"] = pins["artifacts"]
     (tmp_path / "lifecycle.json").write_text(json.dumps(report), encoding="utf-8-sig")
-    args = ["--results", str(tmp_path)]
-    assert review.main(["--preflight"]) == 0
+    args = ["--candidate", pins["to"], "--results", str(tmp_path)]
+    assert review.main(["--candidate", pins["to"], "--preflight"]) == 0
     assert review.main(args) == 1
     (tmp_path / "done").touch()
     assert review.main(args) == 0

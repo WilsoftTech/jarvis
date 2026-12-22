@@ -44,6 +44,11 @@ input for an interactive run.
 
 ## Evidence and limits
 
+[Phase 32](phase-32.md) corrected the installed file check. The guided
+checker now uses the packaged executable digest for installations and
+the retained executable digest for builds. Select 1.1.3 explicitly with
+`--candidate 1.1.3`. The original commands still target 1.1.2.
+
 The installer and manifest references come from [the tracked release
 record](../releases/1.1.2.json). The desktop hash comes from the retained
 1.1.2 release executable. A later build can overwrite that executable.

@@ -342,6 +342,9 @@ def main(arguments: list[str] | None = None) -> int:
         if not production:
             shutil.rmtree(out, ignore_errors=True)
         out.mkdir(parents=True)
+        if not production:
+            # Cargo reuses this path on the next build. Keep a private copy per test version.
+            shutil.copy2(TAURI / "target/release/jarvis-desktop.exe", out / "jarvis-desktop.exe")
         shutil.copy2(installer, out / installer.name)
         shutil.copy2(stage / "app" / release.RELEASE_MANIFEST, out / "release.json")
         digest = hashlib.sha256((out / installer.name).read_bytes()).hexdigest()

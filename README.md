@@ -19,6 +19,17 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 32 - Windows voice recovery test release
+
+The local test installer at `build/release/1.1.3/JARVIS_1.1.3_x64-setup.exe`
+includes the Phase 31 voice changes. See the [release guide](docs/phases/phase-32.md)
+for file checks, setup in a separate test account and rollback to 1.1.2.
+After setup, run the guided microphone check from that account.
+
+```powershell
+.venv\Scripts\python.exe -I -B scripts/check_talk.py --candidate 1.1.3 --run
+```
+
 ## Phase 31 - Recover from an interrupted voice turn
 
 The development desktop now suggests a next step based on where voice

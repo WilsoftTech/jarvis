@@ -25,8 +25,12 @@ if (-not (Test-Path (Join-Path $release 'jarvis-test-signing.cer'))) { throw 'Mi
 $stage = Join-Path $release "stage\$To"
 $manifest = (Get-FileHash (Join-Path $release "$To\release.json")).Hash
 if ($ReviewCandidate) {
-    if ("$From/$To" -notin '1.1.0/1.1.1', '1.1.1/1.1.2') { throw 'Unknown review pair.' }
-    & (Join-Path $root '.venv\Scripts\python.exe') -B (Join-Path $PSScriptRoot 'review_release.py') --candidate $To --preflight
+    if ("$From/$To" -notin '1.1.0/1.1.1', '1.1.1/1.1.2', '1.1.2/1.1.3') { throw 'Unknown review pair.' }
+    if ($To -eq '1.1.3') {
+        & (Join-Path $root '.venv\Scripts\python.exe') -I -B (Join-Path $PSScriptRoot 'check_payload.py') --candidate $To --staged
+    } else {
+        & (Join-Path $root '.venv\Scripts\python.exe') -B (Join-Path $PSScriptRoot 'review_release.py') --candidate $To --preflight
+    }
     if ($LASTEXITCODE -ne 0) { throw 'Candidate preflight failed.' }
 }
 if ((Get-FileHash (Join-Path $stage 'app\release.json')).Hash -ne $manifest) {
@@ -35,6 +39,9 @@ if ((Get-FileHash (Join-Path $stage 'app\release.json')).Hash -ne $manifest) {
 & (Join-Path $stage 'runtime\python.exe') -B (Join-Path $PSScriptRoot 'check_release_control.py')
 if ($LASTEXITCODE -ne 0) { throw 'Isolated standard-user application control failed.' }
 Copy-Item (Join-Path $PSScriptRoot 'release_lifecycle.ps1') $release -Force
+if ($To -eq '1.1.3' -and $ReviewCandidate) {
+    Copy-Item (Join-Path $root 'docs\releases\1.1.3.json') $release -Force
+}
 foreach ($fixture in 'test_hands.py', 'release_probe.py') {
     Copy-Item (Join-Path $PSScriptRoot $fixture) $release -Force
 }
