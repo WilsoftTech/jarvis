@@ -83,7 +83,7 @@ See [current boundaries](docs/architecture.md), [security invariants](docs/secur
 
 ## Existing local text provider
 
-The terminal and optional authenticated POST /api/v1/ask use the same asynchronous provider interface. Only the reviewed local Qwen3 artifact is accepted. A streaming HTTPX client consumes Ollama output and returns one answer. No prompt history, tool execution, cloud client or external fallback exists. The web service accepts one active generation at a time per process. See [ADR 002](docs/decisions/ADR-002.md).
+The terminal and optional authenticated POST /api/v1/ask use the same asynchronous provider interface. Only the reviewed local Qwen3-VL 2B Instruct artifact is accepted ([ADR 040](docs/decisions/ADR-040.md)). It receives text only. A streaming HTTPX client consumes Ollama output and returns one answer. No prompt history, tool execution, cloud client or external fallback exists. The web service accepts one active generation at a time per process. See [ADR 002](docs/decisions/ADR-002.md).
 
 ## Phase 02 computer perception
 

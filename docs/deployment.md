@@ -57,7 +57,7 @@ The status will read `UnknownError`, meaning the root is not trusted, unless the
 ## Before installing
 
 - Windows 11, 64-bit, with the Microsoft Edge WebView2 runtime, which Windows 11 includes. The installer does not fetch it. Windows 10 has not been tested.
-- For answers, [Ollama](https://ollama.com) serving the pinned `qwen3:1.7b` model on loopback. Memory search by meaning also needs `qwen3-embedding:0.6b`. Install models separately. The assistant opens without them and reports that local inference is unavailable.
+- For answers, [Ollama](https://ollama.com) serving the pinned `qwen3-vl:2b-instruct` model on loopback. Memory search by meaning also needs `qwen3-embedding:0.6b`. Install models separately. The assistant opens without them and reports that local inference is unavailable.
 - Check the installer against `SHA256SUMS.txt` from the same release folder:
 
 ```powershell

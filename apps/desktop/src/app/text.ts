@@ -2,7 +2,7 @@
 import type { Phase, Stage } from "./types.ts";
 
 /** Model the bundled worker uses. Shown as a fact of this build, not a selectable provider. */
-export const MODEL = "Qwen3 1.7B";
+export const MODEL = "Qwen3-VL 2B";
 
 export const labels: Record<Phase, string> = {
   ready: "How can I help?", review: "Send this question?", running: "Thinking locally…",

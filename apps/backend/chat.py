@@ -9,7 +9,7 @@ from .inference import ModelUnavailable, Ollama
 
 async def chat() -> None:
     provider = Ollama()
-    print("JARVIS | Independent turns. /think for reasoning, /exit to leave, Ctrl+C to stop.")
+    print("JARVIS | Independent turns. /think for a longer answer, /exit to leave, Ctrl+C to stop.")
     while True:
         try:
             prompt = input("You> ")

@@ -118,7 +118,9 @@ def test_local_protocol(mode):
             model = {"name": MODEL, "digest": "unapproved" if mode == "remote" else MODEL_DIGEST}
             return httpx.Response(200, json={"models": [] if mode == "missing" else [model]})
         body = json.loads(request.content)
-        assert body["model"] == MODEL and body["think"] == (mode == "think")
+        # The instruct model rejects Ollama's thinking flag, so it is never sent.
+        assert body["model"] == MODEL and "think" not in body
+        assert "without Markdown" in body["system"]
         assert body["options"]["num_predict"] == (768 if mode == "think" else 256)
         lines = [
             {"model": MODEL, "thinking": "PRIVATE_MARKER", "done": False},

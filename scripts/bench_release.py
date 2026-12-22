@@ -157,7 +157,9 @@ def measure(image: Path, version: str, ask: bool) -> dict:
             for attempt in range(6):
                 code, reply, ms = ask_worker(image, local, "Reply with one word: ready")
                 if code or not reply.strip():
-                    print("The installed worker could not answer. Is Ollama serving qwen3:1.7b?")
+                    print(
+                        "The installed worker could not answer. Is Ollama serving qwen3-vl:2b-instruct?"
+                    )
                     break
                 if attempt:  # The first run loads the model.
                     times.append(ms)

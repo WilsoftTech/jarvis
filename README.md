@@ -301,15 +301,15 @@ The script policy applies only to the child process. Stop the server with Ctrl+C
 
 ## Ask JARVIS locally
 
-With [Ollama](https://ollama.com/download/windows) running on its default loopback port and [Qwen3 1.7B](https://ollama.com/library/qwen3:1.7b) installed, open PowerShell in this folder and run the following. The terminal calls the local provider directly and works independently of the web server.
+With [Ollama](https://ollama.com/download/windows) running on its default loopback port and [Qwen3-VL 2B Instruct](https://ollama.com/library/qwen3-vl:2b-instruct) installed, open PowerShell in this folder and run the following. The terminal calls the local provider directly and works independently of the web server.
 
 ```powershell
 uv run --locked --extra backend python -B -m apps.backend.chat
 ```
 
-Type one question per line. Prefix a question with `/think ` for slower reasoning. Each turn starts fresh. Ctrl+C cancels and exits. Use `/exit` between questions. Output is untrusted text. The model cannot run commands or inspect your PC. Avoid sensitive input on shared consoles.
+Type one question per line. Prefix a question with `/think ` to allow a longer answer of up to 768 tokens. The instruct model has no separate thinking mode. Each turn starts fresh. Ctrl+C cancels and exits. Use `/exit` between questions. Output is untrusted text. The model cannot run commands or inspect your PC. Avoid sensitive input on shared consoles.
 
-For another machine, obtain permission before downloading weights with `ollama pull qwen3:1.7b`. Setup never downloads them. Check the reviewed digest in [inference.py](apps/backend/inference.py) if the tag changes. See the [local inference guide](docs/phases/phase-02.md) for the optional authenticated API, limits, benchmark and cancellation semantics.
+For another machine, obtain permission before downloading weights with `ollama pull qwen3-vl:2b-instruct` (about 1.9 GB). Setup never downloads them. Check the reviewed digest in [inference.py](apps/backend/inference.py) if the tag changes. See the [local inference guide](docs/phases/phase-02.md) for the optional authenticated API, limits, benchmark and cancellation semantics.
 
 ## Configuration
 

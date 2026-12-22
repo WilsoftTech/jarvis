@@ -8,8 +8,8 @@ from typing import Protocol
 
 import httpx
 
-MODEL = "qwen3:1.7b"
-MODEL_DIGEST = "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7"
+MODEL = "qwen3-vl:2b-instruct"
+MODEL_DIGEST = "afc393e3572c07db0bc84aa460d928a16c75f3fbb9ca9e0dccc4fbd2dafb573e"
 MAX_PROMPT_BYTES = 1024
 MAX_OUTPUT_TOKENS = 256
 REASONING_TOKENS = 768
@@ -38,7 +38,7 @@ SYSTEM = (
     "receive them, so answer what was said and do not claim you cannot hear the user. "
     "You cannot access files, the internet, use tools or perform actions. You have no live "
     "information such as weather, news, prices or the current time: say so plainly instead of "
-    "guessing."
+    "guessing. Reply in plain text without Markdown, because replies may be read aloud."
 )
 
 
@@ -88,7 +88,8 @@ class Ollama:
                     "model": MODEL,
                     "prompt": prompt,
                     "stream": True,
-                    "think": reasoning,
+                    # The instruct model has no thinking mode and Ollama rejects the flag.
+                    # Reasoning requests keep their larger answer budget instead.
                     "system": system,
                     "options": {
                         "num_ctx": 2048,
