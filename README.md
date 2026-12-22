@@ -19,6 +19,19 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Phase 30 - Check Talk with your microphone
+
+After setting up 1.1.2 and importing Whisper in a separate Windows test
+account, run this from the trusted checkout in an interactive terminal.
+
+```powershell
+.venv\Scripts\python.exe -I -B scripts/check_talk.py --run
+```
+
+The [guided check](docs/phases/phase-30.md) verifies installed files, then
+asks you to use Talk and record six observations. Only the desktop app
+opens the microphone when you press Talk. Results stay under `build/`.
+
 ## Phase 29 - Test the Windows voice update
 
 The local test installer is `build/release/1.1.2/JARVIS_1.1.2_x64-setup.exe`.

@@ -4,6 +4,13 @@ Wilsoft Labs aims to deliver responsive, private assistance on Windows. Keep nor
 
 ## Installed voice acceptance
 
+The [Phase 30 guide](docs/phases/phase-30.md) runs from a trusted checkout.
+It checks the installed desktop, app, runtime and Whisper model before
+and after a manual session. The operator controls Talk and reports each
+result. No capture, recognition or desktop commands run in the guide.
+Only fixed outcomes, reference hashes, file count, version, timestamp and
+approval status go into the local record. See [ADR 032](docs/decisions/ADR-032.md).
+
 The [Phase 29 check](docs/phases/phase-29.md) exercises the installed
 Talk worker twice in an offline guest. A simulated input failure must
 end the first request without a draft. A new request runs quiet speech
