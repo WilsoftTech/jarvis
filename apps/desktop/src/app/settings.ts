@@ -6,11 +6,12 @@ export type MotionPreference = "system" | "reduce";
 export interface Settings {
   quality: Quality;
   startup: boolean;
+  autoListen: boolean;
   motion: MotionPreference;
 }
 
 export const SETTINGS_KEY = "jarvis.view.v1";
-export const DEFAULT_SETTINGS: Settings = { quality: "performance", startup: true, motion: "system" };
+export const DEFAULT_SETTINGS: Settings = { quality: "performance", startup: true, autoListen: false, motion: "system" };
 
 const QUALITIES: readonly Quality[] = ["performance", "balanced", "cinematic"];
 
@@ -20,6 +21,7 @@ export function parseSettings(raw: string | null): Settings {
   try { value = raw === null ? null : JSON.parse(raw); } catch { value = null; }
   const v = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
   return {
+    autoListen: v.autoListen === true,
     quality: QUALITIES.includes(v.quality as Quality) ? v.quality as Quality : DEFAULT_SETTINGS.quality,
     startup: typeof v.startup === "boolean" ? v.startup : DEFAULT_SETTINGS.startup,
     motion: v.motion === "reduce" || v.motion === "system" ? v.motion : DEFAULT_SETTINGS.motion,

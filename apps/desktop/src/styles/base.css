@@ -109,3 +109,24 @@ main[data-reduced=true] *, main[data-reduced=true] *::before, main[data-reduced=
 .preview { overflow-wrap: anywhere; max-height: 3em; overflow: auto; color: var(--text-2); }
 
 .handsfree { text-align: center; color: var(--cyan); margin-top: 8px; font-size: 13px; }
+
+.wakeCard, .examples, .handsfree {
+  flex: none; width: 100%; padding: 10px 14px; border-radius: var(--r-lg);
+  background: linear-gradient(110deg, rgb(34 211 238 / 0.10), var(--glass));
+  border: 1px solid rgb(34 211 238 / 0.28);
+}
+.wakeCard { display: flex; align-items: center; gap: 14px; text-align: left; margin-bottom: 10px; }
+.wakeCard svg { width: 26px; stroke: var(--cyan); stroke-linecap: round; stroke-width: 1.8; }
+.wakeCard strong { color: var(--cyan); font: 600 16px var(--font-display); }
+.wakeCard small, .examples small, .handsfree small {
+  display: block; font: 500 12px/1.45 var(--font-ui); color: var(--text-2); margin-top: 3px;
+}
+.examples { margin-top: 14px; font-size: 13px; line-height: 2; }
+.examples span { display: inline-block; width: 46px; font: 500 11px var(--font-mono); color: var(--cyan); text-transform: uppercase; }
+main:has(.wakeCard) .core { width: min(30dvh, 220px); }
+main:has(.examples) .core { width: min(32dvh, 240px); }
+@media (max-height: 610px) {
+  main:has(.wakeCard) .core { width: 24dvh; }
+  .examples { margin-top: 8px; line-height: 1.75; padding-block: 7px; }
+  main:has(.examples) .core { width: 24dvh; }
+}

@@ -45,7 +45,7 @@ export function App() {
     hid: () => { setStep(null); setDraft(emptyDraft); setError(""); setSettingsOpen(false); },
   });
   const { snapshot: [phase, id, text], hearing, task, connected, polled, hidden } = host;
-  const [stage, , heardKind, heardText, speakReplies, level, preview, handsfree = false] = hearing;
+  const [stage, voiceSerial, heardKind, heardText, speakReplies, level, preview, handsfree = false] = hearing;
   const [taskStage, taskSerial, taskSteps, reviewing, outcome] = task;
   const tasking = taskStage !== "off" || taskSteps.length > 0 || outcome !== "";
   const tip = step !== null && phase === "ready" && !tasking ? guide[step] : null;
@@ -107,7 +107,7 @@ export function App() {
     catch { setError("Request failed. Check the desktop connection."); }
   }
   async function toggleHandsfree(on: boolean) {
-    closeSettings();
+    if (settingsOpen) closeSettings();
     setStep(null);
     setError("");
     try {
@@ -120,11 +120,21 @@ export function App() {
   const canAsk = (phase === "ready" || phase === "answer" || phase === "failed") && !tasking;
   const live = stage !== "off";
   const choosing = canAsk && pending !== null;
+  const canEnable = canAsk && !choosing && !live && connected && polled && !waiting;
+  // Consume the launch choice even on failure. Later polls must never undo a mute.
+  const launchPending = useRef(settings.autoListen);
+  useEffect(() => {
+    if (!polled || starting || !launchPending.current) return;
+    launchPending.current = false;
+    if (canEnable && !hidden && phase === "ready" && voiceSerial === 0 && !draft && !settingsOpen) {
+      void toggleHandsfree(true);
+    }
+  }, [polled, starting, canEnable, hidden, phase, voiceSerial, draft, settingsOpen]);
   const canSend = connected && !waiting && !live && !choosing && !!draft.trim();
   const cue = connected && canAsk ? voiceCue[stage] : undefined;
   const micOn = stage === "opening" || stage === "wake" || stage === "listening";
   const graphics = graphicsSupport();
-  const compact = choosing || !!tip || tasking || !!text || phase === "review";
+  const compact = choosing || !!tip || tasking || !!text || phase === "review" || !!error || !!heardText;
   const view = tip ? "tour" : tasking ? "task" : "home";
 
   const checks: Check[] = useMemo(() => [
@@ -135,16 +145,16 @@ export function App() {
       tone: !polled ? "pending" : !connected || phase === "stopped" ? "warn" : "ok" },
     { name: "Local data", value: !polled ? "…" : !connected ? "Unknown" : phase === "unavailable" ? "Unavailable" : "Ready",
       tone: !polled ? "pending" : !connected || phase === "unavailable" ? "warn" : "ok" },
-    { name: "Microphone", value: "Off until you press Talk", tone: "ok" },
+    { name: "Voice at launch", value: settings.autoListen ? "Hands-free requested" : "Manual", tone: "ok" },
     { name: "Intelligence core", value: graphics === "hardware" ? "Real-time" : "Still image",
       tone: graphics === "hardware" ? "ok" : "warn" },
-  ], [polled, connected, phase, graphics]);
+  ], [polled, connected, phase, graphics, settings.autoListen]);
 
   return <MotionConfig reducedMotion={reduced ? "always" : "user"}>
   <main data-guide={tip?.anchor} data-core={coreState} data-reduced={reduced}>
     <header onMouseDown={e => { if (e.button === 0 && !(e.target as Element).closest("button")) void invoke("drag"); }}>
       <strong>JARVIS</strong><span>WILSOFT LABS</span>
-      {phase === "ready" && !tasking && !choosing && <button className="guideToggle" aria-pressed={!!tip}
+      {phase === "ready" && !tasking && !choosing && !live && <button className="guideToggle" aria-pressed={!!tip}
         onClick={() => setStep(tip ? null : 0)}>{tip ? "End guide" : "Guide"}</button>}
       <button ref={settingsButton} className="iconButton settingsButton" title="Settings" aria-label="Settings"
         aria-expanded={settingsOpen} onClick={() => setSettingsOpen(o => !o)}>
@@ -166,6 +176,12 @@ export function App() {
           <article tabIndex={0} aria-label="Dictated text">{pending}</article>
         </div> : cue ? <div key="voice" className="home" aria-live="polite" aria-atomic="true">
           <h1>{cue[0]}</h1><p>{handsfree && stage === "wake" ? "Wait for “Yes?” before asking your question." : cue[1]}</p>
+          {handsfree && stage === "wake" && <div className="examples">
+            <div><span>Ask</span>What time is it?</div>
+            <div><span>See</span>Look at my screen</div>
+            <div><span>Do</span>Open Notepad and type hello</div>
+            <small>Register apps first. Click to approve each step.</small>
+          </div>}
           {(stage === "listening" || stage === "wake") && level != null &&
             <meter aria-label="Microphone level" min={0} max={100} value={level}/>}
         </div> : view === "tour" && tip && step !== null ? <motion.div key="tour" className="tour" aria-live="polite" {...fade}>
@@ -182,7 +198,7 @@ export function App() {
         </motion.div> : <motion.div key={`home-${phase}`} className="home" {...fade}>
           <h1>{phase === "ready" ? `${greeting(new Date().getHours())}.` : labels[phase]}</h1>
           {text && <article tabIndex={0}>{text}</article>}
-          {phase === "ready" && <p>{labels.ready} Talk for a spoken answer from this PC, or type a question to review.</p>}
+          {phase === "ready" && connected && <p>{labels.ready} Ask by voice or type below.</p>}
           {phase === "failed" && <p>Review expired or local inference failed. Check the backend extra and Ollama.</p>}
           {phase === "unavailable" && <p>This installation could not prepare its data, which may come from a newer release. Run the release status command from the deployment guide, then reinstall or restore a backup.</p>}
           {phase === "stopped" && <p>Requests are locked. Run python -m apps.backend.emergency clear, then exit from the tray and reopen.</p>}
@@ -200,6 +216,15 @@ export function App() {
       <div aria-live="polite" className="heard">
         {connected && !hidden && canAsk && preview && <div className="preview">Heard “{preview}”</div>}
         {heardKind === "reply" ? "JARVIS said: " : ""}{heardText}</div>}
+    {phase === "ready" && canEnable && !tip && !heardText && !error && <button className="wakeCard"
+      onClick={() => {
+        if (!settings.autoListen) update({ autoListen: true });
+        void toggleHandsfree(true);
+      }}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-16v20m5-16v12m4-8v4"/></svg>
+      <span><strong>{settings.autoListen ? "Resume “Hey Jarvis”" : "Enable “Hey Jarvis”"}</strong>
+        <small>Listen now, in the tray and on future launches.<br/>Nearby voices can ask about your screen.</small></span>
+    </button>}
     {canAsk && !handsfree && <form onSubmit={e => { e.preventDefault(); if (canSend) void act("propose", { question: draft }); }}>
       <input ref={editor} aria-label="Ask JARVIS" placeholder="Ask JARVIS…" spellCheck={false} autoComplete="off" maxLength={1024}
         value={draft} onChange={e => { const text = e.target.value; setDraft(current => ({ ...current, text })); }}/>
@@ -218,7 +243,8 @@ export function App() {
     </div>}
     {tasking && !reviewing && taskStage !== "off" && <button className="wide" onClick={() => void invoke("end_task")}>Stop task</button>}
     {tasking && taskStage === "off" && <button className="primary wide" onClick={() => void invoke("end_task")}>Done</button>}
-    {handsfree && <div className="handsfree" role="status">Hands-free on · Stays on in the tray</div>}
+    {handsfree && <div className="handsfree" role="status">Hands-free on · Stays on in the tray
+      <small>{settings.autoListen ? "Starts on launch · Change in Settings" : "This session only"}</small></div>}
     {canAsk && !choosing && !handsfree && <div className="voiceOptions">
       <label className="speakToggle"><input type="checkbox" checked={wake} disabled={live}
         onChange={e => setWake(e.target.checked)}/> Require “Hey Jarvis”</label>
@@ -241,7 +267,7 @@ export function App() {
     </footer>
     <AnimatePresence>
       {settingsOpen && <SettingsSheet key="settings" settings={settings} update={update} effective={effective}
-        handsfree={handsfree} canEnable={canAsk && !choosing && !live && connected && polled && !waiting}
+        handsfree={handsfree} canEnable={canEnable}
         toggleHandsfree={toggleHandsfree} graphics={graphics} onClose={closeSettings}/>}
     </AnimatePresence>
     <AnimatePresence>

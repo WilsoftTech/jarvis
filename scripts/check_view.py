@@ -124,12 +124,16 @@ def serve(route: Route) -> None:
 
 
 def open_view(
-    browser: Browser, size: tuple[int, int], settings: dict[str, Any], reduced: bool = False
+    browser: Browser,
+    size: tuple[int, int],
+    settings: dict[str, Any],
+    reduced: bool = False,
+    initial: dict[str, Any] | None = None,
 ) -> Page:
     page = browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
     if reduced:
         page.emulate_media(reduced_motion="reduce")
-    page.add_init_script(STUB)
+    page.add_init_script(STUB + f"Object.assign(window.__host, {json.dumps(initial or {})});")
     page.add_init_script(
         f"localStorage.setItem('jarvis.view.v1', {json.dumps(json.dumps(settings))})"
     )
@@ -214,6 +218,35 @@ def run_states(browser: Browser, out: Path, checks: Checks) -> None:
         check_dictation(page, size, out, checks)
         check_talk(page, size, out, checks)
         check_handsfree(page, size, out, checks)
+        page.locator(".wakeCard").click()
+        checks.check(
+            f"{size[0]} home enables automatic voice",
+            page.evaluate("JSON.parse(localStorage.getItem('jarvis.view.v1')).autoListen")
+            and page.evaluate("window.__host.calls.filter(([c]) => c === 'handsfree').length") == 2,
+        )
+        page.close()
+
+    for name, initial, expected in [
+        ("ready", {}, 1),
+        ("muted", {"voice": ["off", 1, "", "", False]}, 0),
+        ("stopped", {"snapshot": ["stopped", 0, ""]}, 0),
+        ("refused", {"handsfree": False}, 1),
+        ("offline", {"fail": True}, 0),
+    ]:
+        page = open_view(
+            browser, (380, 540), {"startup": False, "autoListen": True}, initial=initial
+        )
+        page.wait_for_timeout(500)
+        if name == "ready":
+            set_host(page, {"voice": ["wake", 1, "", "", False, None, "", True]})
+            page.locator("footer .mic").click()
+        set_host(page, {})
+        checks.check(
+            f"automatic voice {name} respects first poll and never retries",
+            page.evaluate("window.__host.calls.filter(([c]) => c === 'handsfree').length")
+            == expected
+            and not page.locator(".handsfree").count(),
+        )
         page.close()
 
 
@@ -356,6 +389,7 @@ def check_handsfree(page: Page, size: tuple[int, int], out: Path, checks: Checks
         f"{label} armed",
         page.locator(".handsfree").is_visible()
         and "Yes?" in page.locator(".home p").inner_text()
+        and page.locator(".home").evaluate("el => el.scrollHeight <= el.clientHeight + 1")
         and fits(page)[0],
     )
     page.screenshot(path=out / f"{size[0]}x{size[1]}-handsfree.png")

@@ -37,4 +37,4 @@ Speech can now start planning, but it still cannot approve anything. A step is a
 
 ## Remaining checks
 
-No app is registered on this PC, so no spoken task was planned or approved end to end in the desktop. Focus-stealing rules may stop Windows from raising the panel over a full-screen app. Physical microphone use is untested and no installer was rebuilt.
+A later local check with registered Notepad routed “open Notepad and type hello” to Qwen and verified the launch and type plan without executing it. End-to-end desktop approval remains untested. Focus-stealing rules may stop Windows from raising the panel over a full-screen app. Physical microphone use is untested and no installer was rebuilt.

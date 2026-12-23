@@ -34,11 +34,17 @@ Generated “How many days are there in a week?” went through Whisper, local Q
 
 ## Hands-free follow-up
 
-Open **Settings** and check **Hands-free** under Voice. Say “Hey Jarvis”, wait for “Yes?”, then ask one question. JARVIS answers aloud and listens for the name again. It keeps listening after you dismiss the panel to the tray, where the tooltip shows **Hands-free on**. Say “stop listening”, press Esc or **Mute** in the panel, clear the checkbox, or choose **Mute microphone and stop hands-free** from the tray menu to end it. Emergency stop and exit end it too. The checkbox starts off every launch. While it is on, the typed editor and Talk options are hidden and typed tasks cannot start. Since [Phase 37](phase-37.md), spoken app tasks can.
+Choose **Enable “Hey Jarvis”** on the home screen for automatic listening now and on future launches. For one session, open **Settings** and check **Hands-free this session** under Voice. Say “Hey Jarvis”, wait for “Yes?”, then ask one question. JARVIS answers aloud and listens for the name again. It keeps listening after you dismiss the panel to the tray, where the tooltip shows **Hands-free on**. Say “stop listening”, press Esc or **Mute** in the panel, clear the checkbox, or choose **Mute microphone and stop hands-free** from the tray menu to end it. Emergency stop and exit end it too. To disable future starts, clear **Start hands-free on launch** in Settings. Mute ends the current session only. While it is on, the typed editor and Talk options are hidden and typed tasks cannot start. Since [Phase 37](phase-37.md), spoken app tasks can.
 
 Windows speech detects the wake phrase with a single-phrase grammar. Local Whisper, when installed, handles only the question. Rejected sounds produce no text, preview or meter. A failed read or unexpected output ends the mode, and you turn it on again from Settings. See [ADR 039](../decisions/ADR-039.md).
 
 The follow-up passed `scripts/ci.ps1 -Check All` with 744 Python tests, 16 Node tests, 23 Rust tests and the hands-free view checks at both Edge window sizes. The same conditional Python skip and interactive Rust exclusion apply. Fake-speech tests cover rearming, “stop listening”, cancel, fixed commands, a failed wake, stdin cancellation and standby deadline renewal. Host tests cover dismissal survival, watchdog renewal, mute, stop and closing on content events. Generated “Hey Jarvis” passed the real Windows standby grammar in memory, and generated “Open my files” returned no text. Physical microphone use, false wakes in a real room, tray behavior over a long session and the host refusal of tasks during hands-free are untested. No installer was rebuilt.
+
+## Automatic hands-free startup
+
+**Implementation · 100% complete** in the development build. [ADR 043](../decisions/ADR-043.md) covers opt-in and recovery. The wake screen shows examples for local time, one-window vision and registered app tasks. The last two still require their existing model and registration setup as applicable.
+
+The offline suite covered the startup preference, a rejected start, an unavailable host, emergency stop and a prior voice turn. The Edge host stub checked the home button and wake instructions at both panel sizes. WebView2 measurements covered idle rendering, without opening a microphone.
 
 ## Remaining checks
 

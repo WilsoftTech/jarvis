@@ -41,8 +41,13 @@ export function SettingsSheet({ settings, update, effective, graphics, handsfree
       <label className="option check">
         <input type="checkbox" aria-label="Hands-free" checked={handsfree} disabled={!handsfree && !canEnable}
           onChange={e => toggleHandsfree(e.target.checked)}/>
-        <span><strong>Hands-free</strong><small>Keep the microphone listening for “Hey Jarvis” in the tray this session.
-          Wait for “Yes?” before asking. Nearby voices can trigger local answers aloud. Mute from the tray.</small></span>
+        <span><strong>Hands-free this session</strong><small>Listen for “Hey Jarvis” even in the tray.
+          Wait for “Yes?” before asking. Nearby voices can request screen descriptions aloud.</small></span>
+      </label>
+      <label className="option check">
+        <input type="checkbox" checked={settings.autoListen} onChange={e => update({ autoListen: e.target.checked })}/>
+        <span><strong>Start hands-free on launch</strong><small>Open the microphone each time JARVIS starts.
+          Mute ends the current session only.</small></span>
       </label>
     </fieldset>
     <fieldset>

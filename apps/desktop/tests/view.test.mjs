@@ -86,7 +86,9 @@ test("settings accept only known values", () => {
   assert.deepEqual(parseSettings("[]"), DEFAULT_SETTINGS);
   assert.deepEqual(parseSettings('{"quality":"ultra","startup":"no","motion":1}'), DEFAULT_SETTINGS);
   assert.deepEqual(parseSettings('{"quality":"cinematic","startup":false,"motion":"reduce","x":1}'),
-    { quality: "cinematic", startup: false, motion: "reduce" });
+    { quality: "cinematic", startup: false, autoListen: false, motion: "reduce" });
+  assert.equal(parseSettings('{"autoListen":"true"}').autoListen, false);
+  assert.equal(parseSettings('{"autoListen":true}').autoListen, true);
 });
 
 test("default quality is the lightest", () => {

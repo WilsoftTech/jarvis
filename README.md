@@ -31,7 +31,7 @@ Say or type “Look at my screen” or “Look at my screen and tell me what the
 
 Press **Talk**, wait for **Speak now**, and ask your question. The meter shows the input level during capture. Talk sends a recognized question directly to local Qwen and speaks the reply. No review is needed. It leaves typed drafts alone. Use **Mute** to stop. For the old two-step flow, enable **Require “Hey Jarvis”** for this session. The [Phase 35 guide](docs/phases/phase-35.md) covers recognition feedback and troubleshooting. This change is in the development build.
 
-For hands-free use, open **Settings** and check **Hands-free**. Say “Hey Jarvis”, wait for “Yes?” and ask. JARVIS keeps listening for the name in the tray until you say “stop listening”, press Esc or Mute, or use the tray item **Mute microphone and stop hands-free**. It starts off every launch, and anyone nearby can trigger it while it is on.
+Choose **Enable “Hey Jarvis”** once on the home screen to listen now and automatically on future launches. For this session alone, use **Settings → Hands-free this session**. Say “Hey Jarvis”, wait for “Yes?” and ask. JARVIS keeps listening for the name in the tray until you say “stop listening”, press Esc or Mute, or use the tray item **Mute microphone and stop hands-free**. Mute ends this session. Disable **Start hands-free on launch** in Settings to prevent future starts. Anyone nearby can trigger spoken answers and screen descriptions while listening is enabled.
 
 For a spoken clock answer, press **Talk** and ask “What time is it?” or “Hey Jarvis, what’s the time?” JARVIS uses the PC clock. To hear reviewed typed answers too, check **Read typed replies**. This setting starts off each session.
 
