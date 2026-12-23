@@ -36,7 +36,7 @@ Generated “How many days are there in a week?” went through Whisper, local Q
 
 Choose **Enable “Hey Jarvis”** on the home screen for automatic listening now and on future launches. For one session, open **Settings** and check **Hands-free this session** under Voice. Say “Hey Jarvis”, wait for “Yes?”, then ask one question. JARVIS answers aloud and listens for the name again. It keeps listening after you dismiss the panel to the tray, where the tooltip shows **Hands-free on**. Say “stop listening”, press Esc or **Mute** in the panel, clear the checkbox, or choose **Mute microphone and stop hands-free** from the tray menu to end it. Emergency stop and exit end it too. To disable future starts, clear **Start hands-free on launch** in Settings. Mute ends the current session only. While it is on, the typed editor and Talk options are hidden and typed tasks cannot start. Since [Phase 37](phase-37.md), spoken app tasks can.
 
-Windows speech detects the wake phrase with a single-phrase grammar. Local Whisper, when installed, handles only the question. Rejected sounds produce no text, preview or meter. A failed read or unexpected output ends the mode, and you turn it on again from Settings. See [ADR 039](../decisions/ADR-039.md).
+Windows speech accepts only the full wake phrase and compares it against other greetings. The meter follows sound level during standby and the question. See [ADR 046](../decisions/ADR-046.md). Local Whisper, when installed, handles only the question. Rejected sounds produce no text or preview. A failed read or unexpected output ends the mode, and you turn it on again from Settings. See [ADR 039](../decisions/ADR-039.md).
 
 The follow-up passed `scripts/ci.ps1 -Check All` with 744 Python tests, 16 Node tests, 23 Rust tests and the hands-free view checks at both Edge window sizes. The same conditional Python skip and interactive Rust exclusion apply. Fake-speech tests cover rearming, “stop listening”, cancel, fixed commands, a failed wake, stdin cancellation and standby deadline renewal. Host tests cover dismissal survival, watchdog renewal, mute, stop and closing on content events. Generated “Hey Jarvis” passed the real Windows standby grammar in memory, and generated “Open my files” returned no text. Physical microphone use, false wakes in a real room, tray behavior over a long session and the host refusal of tasks during hands-free are untested. No installer was rebuilt.
 
@@ -46,6 +46,12 @@ The follow-up passed `scripts/ci.ps1 -Check All` with 744 Python tests, 16 Node 
 
 The offline suite covered the startup preference, a rejected start, an unavailable host, emergency stop and a prior voice turn. The Edge host stub checked the home button and wake instructions at both panel sizes. WebView2 measurements covered idle rendering, without opening a microphone.
 
+## Wake sensitivity and live input
+
+**Implementation · 100% complete** in the development build. The meter shows device input, not recognition confidence. Wait for **Speak now** before asking. If the meter stays flat, check Windows input selection, mute, volume and microphone access. Close and reopen hands-free after changing devices.
+
+A live grammar probe measured a wake candidate at 0.326. The old threshold was 0.75. The updated Windows adapter accepted two generated “Hey Jarvis” samples and rejected seven other samples, including “Jarvis”, “Hey James” and “Hey Travis”. A separate scripted test exercised two generated wakes, a local Qwen arithmetic answer, rearming and spoken stop using in-memory playback. Edge checked the meter at both panel sizes. The development app reopened with the saved preference and reached microphone standby without a click.
+
 ## Remaining checks
 
-Physical microphone levels, real room noise, unplug and reconnect recovery, and independent review remain open. The Windows generated stream completed quickly and only reported zero levels. Whisper generated input produced nonzero levels. No installer was rebuilt. See [ADR 037](../decisions/ADR-037.md).
+Real room noise, unplug and reconnect recovery, and independent review remain open. The Windows generated stream completed quickly and only reported zero levels. Whisper generated input produced nonzero levels. No installer was rebuilt. See [ADR 037](../decisions/ADR-037.md).

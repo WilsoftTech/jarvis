@@ -266,15 +266,19 @@ async def handsfree(
 
     def forward(event: str, value: str) -> None:
         nonlocal notice
-        if event in {"stage", "task"}:
+        if event in {"stage", "task", "level"}:
             emit(event, value)
         elif event == "notice":
             notice = value
 
     while True:
         emit("stage", "opening")
-        wake = await speech("standby", lambda: emit("stage", "wake"))
-        if recognized(wake, 0.75).casefold() != "hey jarvis":
+        wake = await speech(
+            "standby",
+            lambda: emit("stage", "wake"),
+            on_level=lambda value: emit("level", str(value)),
+        )
+        if recognized(wake, WAKE_CONFIDENCE).casefold() != "hey jarvis":
             raise SpeechError
         # The wake recognizer has closed its input before the prompt plays.
         await turn("speak", "Yes?", emit, speech)

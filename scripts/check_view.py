@@ -399,10 +399,11 @@ def check_handsfree(page: Page, size: tuple[int, int], out: Path, checks: Checks
     )
     # The host owns the checkbox state, so a click only requests the mode.
     toggle.click()
-    set_host(page, {"voice": ["wake", 18, "", "", False, None, "", True]})
+    set_host(page, {"voice": ["wake", 18, "", "", False, 17, "", True]})
     checks.check(
         f"{label} armed",
         page.locator(".handsfree").is_visible()
+        and page.locator("meter").evaluate("m => m.value === 17 && m.offsetHeight > 0")
         and "Yes?" in page.locator(".home p").inner_text()
         and page.locator(".home").evaluate("el => el.scrollHeight <= el.clientHeight + 1")
         and fits(page)[0],

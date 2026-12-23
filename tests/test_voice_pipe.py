@@ -483,8 +483,9 @@ def test_handsfree_rearms_after_each_answer_until_stop_listening():
         ("dictate", ""),
         ("speak", "Hands-free is off."),
     ]
-    # The host closes a hands-free session on any content event: only stages leave.
-    assert {event for event, _ in events} == {"stage"}
+    # Only device levels and stages leave this session. No answer or transcript.
+    assert {event for event, _ in events} == {"stage", "level"}
+    assert ("level", "40") in events
     assert "private" not in str(events) and "7 days" not in str(events)
 
 
@@ -500,7 +501,7 @@ def test_handsfree_cancel_rearms_silently_and_commands_stay_local():
     assert "Cancelled." not in spoken
 
 
-@pytest.mark.parametrize("standby,confidence", [("Jarvis", 0.9), ("Hey Jarvis", 0.5), ("", 0)])
+@pytest.mark.parametrize("standby,confidence", [("Jarvis", 0.9), ("Hey Jarvis", 0.29), ("", 0)])
 def test_handsfree_fails_closed_without_a_confident_wake_phrase(standby, confidence):
     async def model(prompt):
         pytest.fail("no wake, no prompt")
@@ -509,6 +510,16 @@ def test_handsfree_fails_closed_without_a_confident_wake_phrase(standby, confide
     with pytest.raises(SpeechError):
         run_handsfree(speech, model)
     assert [m for m, *_ in speech.calls] == ["standby"]
+
+
+def test_handsfree_uses_live_microphone_wake_threshold():
+    async def model(prompt):
+        pytest.fail("stop listening stays local")
+
+    speech = HandsFree(["stop listening"], confidence=0.3256)
+    events = run_handsfree(speech, model)
+    assert ("stage", "listening") in events
+    assert [t for m, t, _ in speech.calls if m == "speak"] == ["Yes?", "Hands-free is off."]
 
 
 def test_handsfree_is_a_bare_request_and_capture_kinds_only():
@@ -534,7 +545,7 @@ def test_closing_stdin_cancels_handsfree_standby_and_writes_stages_only(tmp_path
         waiting = asyncio.Event()
 
         class Standby(FakeSpeech):
-            async def __call__(self, mode, ready, *, text="", fixture=None):
+            async def __call__(self, mode, ready, *, text="", fixture=None, on_level=None):
                 assert mode == "standby"
                 ready()
                 waiting.set()
@@ -582,6 +593,31 @@ class FakeChild:
 
     def kill(self):
         self.returncode = 1
+
+
+def test_standby_levels_interleave_with_bounded_wake_reads(monkeypatch):
+    child = FakeChild(
+        [
+            {"ready": True},
+            {"level": 7},
+            {"waiting": True},
+            {"level": 15},
+            {"text": "Hey Jarvis", "confidence": 0.3256},
+        ]
+    )
+
+    async def spawn(*args, **kwargs):
+        return child
+
+    monkeypatch.setattr(windows.asyncio, "create_subprocess_exec", spawn)
+    monkeypatch.setenv("SystemRoot", "C:/Windows")
+    events = []
+    result = asyncio.run(
+        windows.operate("standby", lambda: events.append("wake"), on_level=events.append)
+    )
+    assert events == ["wake", 7, "wake", 15]
+    assert result["text"] == "Hey Jarvis"
+    assert json.loads(child.request)["meter"] is True
 
 
 @pytest.mark.parametrize("mode", ["standby", "wake"])

@@ -56,17 +56,24 @@ async def operate(
             if json.loads(await child.stdout.readline()) != {"ready": True}:
                 raise SpeechError
             ready()
-            result = json.loads(await child.stdout.readline())
-            while mode == "standby" and result == {"waiting": True}:
-                timer.reschedule(asyncio.get_running_loop().time() + deadline)
-                ready()
+            while True:
                 result = json.loads(await child.stdout.readline())
-            while isinstance(result, dict) and "level" in result:
+                if mode == "standby" and result == {"waiting": True}:
+                    # Only a completed wake read renews the deadline. Levels cannot mask a stall.
+                    timer.reschedule(asyncio.get_running_loop().time() + deadline)
+                    ready()
+                    continue
+                if not isinstance(result, dict) or "level" not in result:
+                    break
                 value = result["level"]
-                if on_level is None or type(value) is not int or not 0 <= value <= 100:
+                if (
+                    len(result) != 1
+                    or on_level is None
+                    or type(value) is not int
+                    or not 0 <= value <= 100
+                ):
                     raise SpeechError
                 on_level(value)
-                result = json.loads(await child.stdout.readline())
             if await child.wait() or type(result) is not dict:
                 raise SpeechError
             return result

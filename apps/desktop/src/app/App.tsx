@@ -192,14 +192,14 @@ export function App() {
           <article tabIndex={0} aria-label="Dictated text">{pending}</article>
         </div> : cue ? <div key="voice" className="home" aria-live="polite" aria-atomic="true">
           <h1>{cue[0]}</h1><p>{handsfree && stage === "wake" ? "Wait for “Yes?” before asking your question." : cue[1]}</p>
+          {(stage === "listening" || stage === "wake") && level != null &&
+            <meter aria-label="Microphone level" min={0} max={100} value={level}/>}
           {handsfree && stage === "wake" && <div className="examples">
             <div><span>Ask</span>What time is it?</div>
             <div><span>See</span>Look at my screen</div>
             <div><span>Do</span>Open Notepad and type hello</div>
-            <small>Register apps first. Click to approve each step.</small>
+            <small>Use registered apps. Click to approve each step.</small>
           </div>}
-          {(stage === "listening" || stage === "wake") && level != null &&
-            <meter aria-label="Microphone level" min={0} max={100} value={level}/>}
         </div> : view === "tour" && tip && step !== null ? <motion.div key="tour" className="tour" aria-live="polite" {...fade}>
           <div className="tag">QUICK GUIDE · {step + 1} / {guide.length}</div>
           <h1>{tip.title}</h1><p>{tip.hint}</p>

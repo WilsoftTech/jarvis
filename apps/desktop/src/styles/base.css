@@ -124,9 +124,10 @@ main[data-reduced=true] *, main[data-reduced=true] *::before, main[data-reduced=
 .examples { margin-top: 14px; font-size: 13px; line-height: 2; }
 .examples span { display: inline-block; width: 46px; font: 500 11px var(--font-mono); color: var(--cyan); text-transform: uppercase; }
 main:has(.wakeCard) .core { width: min(30dvh, 220px); }
-main:has(.examples) .core { width: min(32dvh, 240px); }
+main:has(.examples) .core { width: min(29dvh, 220px); }
+.home:has(.examples) meter { flex: none; height: 12px; margin-top: 5px; }
 @media (max-height: 610px) {
   main:has(.wakeCard) .core { width: 24dvh; }
   .examples { margin-top: 8px; line-height: 1.75; padding-block: 7px; }
-  main:has(.examples) .core { width: 24dvh; }
+  main:has(.examples) .core { width: 21dvh; }
 }

@@ -55,10 +55,23 @@ try {
                 $builder = [System.Speech.Recognition.GrammarBuilder]::new()
                 $builder.Culture = $culture
                 $builder.Append([System.Speech.Recognition.Choices]::new([string[]]$options))
-                $engine.LoadGrammar([System.Speech.Recognition.Grammar]::new($builder))
+                $wakeGrammar = [System.Speech.Recognition.Grammar]::new($builder)
+                $engine.LoadGrammar($wakeGrammar)
+                if ($mode -eq 'standby') {
+                    # Give similar greetings a competing match instead of forcing them
+                    # into the sole wake phrase. No competing match leaves this process.
+                    $other = [System.Speech.Recognition.GrammarBuilder]::new('Hey')
+                    $other.Culture = $culture
+                    $other.AppendWildcard()
+                    $engine.LoadGrammar([System.Speech.Recognition.Grammar]::new($other))
+                    $names = [System.Speech.Recognition.GrammarBuilder]::new('Hey')
+                    $names.Culture = $culture
+                    $names.Append([System.Speech.Recognition.Choices]::new([string[]]@('Thomas','James','Travis','George')))
+                    $engine.LoadGrammar([System.Speech.Recognition.Grammar]::new($names))
+                }
             }
             # Pass low-confidence wake matches to Python, which applies WAKE_CONFIDENCE.
-            if ($mode -eq 'wake') { $engine.UpdateRecognizerSetting('CFGConfidenceRejectionThreshold', 20) }
+            if ($mode -in 'wake','standby') { $engine.UpdateRecognizerSetting('CFGConfidenceRejectionThreshold', 20) }
             # Continuous unmatched sound must not hold one standby read past its deadline.
             if ($mode -eq 'standby') { $engine.BabbleTimeout = [TimeSpan]::FromSeconds(4) }
             do {
@@ -81,32 +94,33 @@ try {
                     $engine.SetInputToDefaultAudioDevice()
                 } else { throw 'Input not approved' }
                 Publish @{ready=$true}
-                if ($mode -eq 'standby') {
-                    # Only the wake grammar is loaded. Never return rejected audio or text.
-                    do {
+                do {
+                    if ($request.meter -eq $true) {
+                        $engine.InitialSilenceTimeout = [TimeSpan]::FromSeconds(8)
+                        Register-ObjectEvent -InputObject $engine -EventName RecognizeCompleted -SourceIdentifier TurnDone
+                        try {
+                            $engine.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Single)
+                            do {
+                                Publish @{level=[int]$engine.AudioLevel}
+                                Start-Sleep -Milliseconds 100
+                                $done = Get-Event -SourceIdentifier TurnDone -ErrorAction SilentlyContinue
+                            } until ($done)
+                            if ($done.SourceEventArgs.Error -or $done.SourceEventArgs.Cancelled) { throw 'Recognition stopped' }
+                            $result = $done.SourceEventArgs.Result
+                        } finally {
+                            Unregister-Event -SourceIdentifier TurnDone
+                            Remove-Event -SourceIdentifier TurnDone -ErrorAction SilentlyContinue
+                        }
+                    } else {
                         $result = $engine.Recognize([TimeSpan]::FromSeconds(8))
-                        if ($result -and $result.Text -ieq 'Hey Jarvis' -and $result.Confidence -ge 0.75) { break }
-                        if ($request.input -ceq 'fixture') { $result = $null; break }
-                        Publish @{waiting=$true}
-                    } while ($true)
-                } elseif ($request.meter -eq $true) {
-                    $engine.InitialSilenceTimeout = [TimeSpan]::FromSeconds(8)
-                    Register-ObjectEvent -InputObject $engine -EventName RecognizeCompleted -SourceIdentifier TurnDone
-                    try {
-                        $engine.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Single)
-                        do {
-                            Publish @{level=[int]$engine.AudioLevel}
-                            Start-Sleep -Milliseconds 100
-                            $done = Get-Event -SourceIdentifier TurnDone -ErrorAction SilentlyContinue
-                        } until ($done)
-                        if ($done.SourceEventArgs.Error -or $done.SourceEventArgs.Cancelled) { throw 'Recognition stopped' }
-                        $result = $done.SourceEventArgs.Result
-                    } finally {
-                        Unregister-Event -SourceIdentifier TurnDone
                     }
-                } else {
-                    $result = $engine.Recognize([TimeSpan]::FromSeconds(8))
-                }
+                    if ($mode -ne 'standby') { break }
+                    # Only an exact match can leave the wake grammar. Never return rejected audio.
+                    if ($result -and $result.Grammar -eq $wakeGrammar -and $result.Text -ieq 'Hey Jarvis' -and $result.Confidence -ge 0.30) { break }
+                    $result = $null
+                    if ($request.input -ceq 'fixture') { break }
+                    Publish @{waiting=$true}
+                } while ($true)
                 $engine.SetInputToNull()
                 if ($null -eq $result) {
                     Publish @{text=''; confidence=0}

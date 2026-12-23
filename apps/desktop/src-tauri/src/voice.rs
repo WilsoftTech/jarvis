@@ -194,7 +194,7 @@ impl Voice {
                 self.task = Some(request.to_owned());
             }
             Some(("task", _)) => self.close(),
-            Some(("heard" | "question" | "reply" | "level", _)) if self.handsfree() => self.close(),
+            Some(("heard" | "question" | "reply", _)) if self.handsfree() => self.close(),
             Some(("stage", name)) => {
                 if name == "wake" && self.handsfree() {
                     self.standby = Some(Instant::now());
@@ -379,6 +379,9 @@ mod tests {
         v.update(id, "stage wake");
         let before = v.watchdog();
         assert!(v.snapshot().7);
+        v.update(id, "level 17");
+        assert_eq!(v.snapshot().5, Some(17));
+        assert_eq!(v.watchdog(), before);
         v.dismiss();
         assert_eq!(v.watchdog(), before);
         assert!(v.begin(|_| panic!("second mic")).is_none());

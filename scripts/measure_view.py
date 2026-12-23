@@ -151,6 +151,11 @@ def main(argv: list[str] | None = None) -> int:
             page = context.pages[0]
             context.add_init_script(COUNT_DRAWS)
             saved = page.evaluate("k => localStorage.getItem(k)", KEY)
+            # An opted-in launch can already be listening. Mute just this benchmark
+            # session before reloading the view, preserving the startup preference.
+            if page.locator(".handsfree").is_visible():
+                page.locator("footer .mic.live").click()
+                page.locator(".handsfree").wait_for(state="detached", timeout=10000)
             cdp = browser.new_browser_cdp_session()
             print(f"Device pixel ratio {page.evaluate('devicePixelRatio')}")
             try:
