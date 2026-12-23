@@ -1,6 +1,6 @@
 # Phase 21 - Windows continuous integration
 
-**Implementation 100% complete** for the Windows workflow and local checks. The first six hosted runs failed. See [Hosted runs](#hosted-runs).
+**Implementation 100% complete** for the Windows workflow and local checks. The hosted workflow passed on 23 December 2026. See [Hosted runs](#hosted-runs).
 
 ## What runs
 
@@ -80,8 +80,13 @@ Every machine also checks the software renderer. Startup checks wait for the tex
 instead of a fixed delay, which failed locally under load. Hosted runners do not cover
 the real-time core, so run the desktop group on a PC with a GPU before release.
 
+The [seventh run](https://github.com/WilsoftTech/jarvis/actions/runs/51365160104) passed
+every step on commit 7782a3f in about seven minutes. It was the first hosted run to
+build the unsigned installer, install it, verify the files and worker imports, and
+uninstall it. The final check found no tracked changes.
+
 ## Activation
 
-Inspect the next hosted run, including the installer steps. Repository rules can then require
+Repository rules can now require
 **Windows verification** before merging. This implementation does not change those
 settings, grant release permissions or constitute independent approval.
