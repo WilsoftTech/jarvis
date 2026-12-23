@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import { motion } from "motion/react";
 import type { Quality, Settings } from "../app/settings.ts";
-import { MODEL } from "../app/text.ts";
+import { ModelPicker } from "./ModelPicker.tsx";
 import type { GraphicsSupport } from "../core/webgl.ts";
 
 const qualities: [Quality, string, string][] = [
@@ -13,6 +13,7 @@ const qualities: [Quality, string, string][] = [
 
 interface Props {
   settings: Settings;
+  choose(route: string): void;
   update(change: Partial<Settings>): void;
   /** Quality in use, lower than chosen when frames were slow. */
   effective: Quality;
@@ -23,7 +24,7 @@ interface Props {
   onClose(): void;
 }
 
-export function SettingsSheet({ settings, update, effective, graphics, handsfree, canEnable, toggleHandsfree, onClose }: Props) {
+export function SettingsSheet({ settings, choose, update, effective, graphics, handsfree, canEnable, toggleHandsfree, onClose }: Props) {
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => { first.current?.focus(); }, []);
   const graphicsNote = graphics === "hardware" ? null
@@ -36,6 +37,10 @@ export function SettingsSheet({ settings, update, effective, graphics, handsfree
       <h2 id="settingsTitle">Settings</h2>
       <button ref={first} className="ghost" onClick={onClose} aria-label="Close settings">Close</button>
     </div>
+    <fieldset>
+      <legend>Answer model</legend>
+      <ModelPicker route={settings.route} choose={choose}/>
+    </fieldset>
     <fieldset>
       <legend>Voice</legend>
       <label className="option check">
@@ -78,7 +83,7 @@ export function SettingsSheet({ settings, update, effective, graphics, handsfree
       </label>
     </fieldset>
     <dl className="about">
-      <dt>Model</dt><dd>{MODEL} through local Ollama</dd>
+
       <dt>Version</dt><dd>JARVIS 1.0.0 · By Wilsoft Labs</dd>
       <dt>Elsewhere</dt><dd>Memory, history and connectors stay in the terminal tools.</dd>
     </dl>

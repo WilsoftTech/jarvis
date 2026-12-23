@@ -5,13 +5,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { CoreView } from "../core/CoreView.tsx";
 import { graphicsSupport } from "../core/webgl.ts";
+import { ModelPicker } from "../ui/ModelPicker.tsx";
 import { SettingsSheet } from "../ui/SettingsSheet.tsx";
 import { Startup, type Check } from "../ui/Startup.tsx";
 import { TaskCenter } from "../ui/TaskCenter.tsx";
 import { coreLabel, deriveCore } from "./coreState.ts";
 import { choose, dictate, emptyDraft } from "./draft.ts";
 import { useHost, useSettings, useSettledCore, useSystemReducedMotion } from "./hooks.ts";
-import { greeting, lowerQuality, type Quality } from "./settings.ts";
+import { greeting, lowerQuality, providerName, type Quality } from "./settings.ts";
 import { guide, labels, mic, MODEL, voiceCue } from "./text.ts";
 
 const fade = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -6 },
@@ -34,7 +35,7 @@ export function App() {
   const [settings, update] = useSettings();
   const systemReduce = useSystemReducedMotion();
   const reduced = settings.motion === "reduce" || systemReduce;
-  const [starting, setStarting] = useState(settings.startup && !reduced);
+  const [starting, setStarting] = useState(!!settings.route && settings.startup && !reduced);
   const [effective, setEffective] = useState<Quality>(settings.quality);
   const settingsButton = useRef<HTMLButtonElement>(null);
 
@@ -44,7 +45,8 @@ export function App() {
     failed: () => setError("Desktop connection unavailable."),
     hid: () => { setStep(null); setDraft(emptyDraft); setError(""); setSettingsOpen(false); },
   });
-  const { snapshot: [phase, id, text], hearing, task, connected, polled, hidden } = host;
+  const { snapshot: [phase, id, text, reviewed = ""], hearing, task, connected, polled, hidden } = host;
+  const route = settings.route === "local" ? "" : settings.route ?? "";
   const [stage, voiceSerial, heardKind, heardText, speakReplies, level, preview, handsfree = false] = hearing;
   const [taskStage, taskSerial, taskSteps, reviewing, outcome] = task;
   const tasking = taskStage !== "off" || taskSteps.length > 0 || outcome !== "";
@@ -124,12 +126,12 @@ export function App() {
   // Consume the launch choice even on failure. Later polls must never undo a mute.
   const launchPending = useRef(settings.autoListen);
   useEffect(() => {
-    if (!polled || starting || !launchPending.current) return;
+    if (!settings.route || !polled || starting || !launchPending.current) return;
     launchPending.current = false;
     if (canEnable && !hidden && phase === "ready" && voiceSerial === 0 && !draft && !settingsOpen) {
       void toggleHandsfree(true);
     }
-  }, [polled, starting, canEnable, hidden, phase, voiceSerial, draft, settingsOpen]);
+  }, [polled, starting, canEnable, hidden, phase, voiceSerial, draft, settingsOpen, settings.route]);
   const canSend = connected && !waiting && !live && !choosing && !!draft.trim();
   const cue = connected && canAsk ? voiceCue[stage] : undefined;
   const micOn = stage === "opening" || stage === "wake" || stage === "listening";
@@ -150,6 +152,20 @@ export function App() {
       tone: graphics === "hardware" ? "ok" : "warn" },
   ], [polled, connected, phase, graphics, settings.autoListen]);
 
+  if (!settings.route && phase === "ready" && !live && !tasking) {
+    return <main className="welcome">
+      <header onMouseDown={e => { if (!(e.target as Element).closest("button")) void invoke("drag"); }}>
+        <strong>JARVIS</strong><span>WILSOFT LABS</span>
+        <button className="dismiss" aria-label="Dismiss to tray" onClick={() => void invoke("dismiss")}>×</button>
+      </header>
+      <div className="onboarding">
+        <h1>Choose your model</h1>
+        <p>For reviewed text. Change anytime in Settings.</p>
+        <ModelPicker key={String(hidden)} route={null} choose={route => update({ route })}/>
+      </div>
+    </main>;
+  }
+  const current = live || tasking ? "" : ["review", "running"].includes(phase) ? reviewed : route;
   return <MotionConfig reducedMotion={reduced ? "always" : "user"}>
   <main data-guide={tip?.anchor} data-core={coreState} data-reduced={reduced}>
     <header onMouseDown={e => { if (e.button === 0 && !(e.target as Element).closest("button")) void invoke("drag"); }}>
@@ -167,7 +183,7 @@ export function App() {
         paused={hidden || starting || settingsOpen} onSlow={() => setEffective(q => lowerQuality(q))}/>
       <div className="status" role="status" aria-live="polite">
         <span className="dot" aria-hidden="true"/>{cue && stage === "opening" ? "Preparing" : coreLabel[coreState]}
-        <span className="model">Local · {MODEL}</span>
+        <span className="model">{current ? "API · " + providerName(current) : "Local · " + MODEL}</span>
       </div>
       <AnimatePresence mode="popLayout" initial={false}>
         {choosing ? <div key="dictation" className="home" aria-live="polite" aria-atomic="true">
@@ -196,14 +212,14 @@ export function App() {
         </motion.div> : view === "task" ? <motion.div key="task" className="taskWrap" {...fade}>
           <TaskCenter task={task}/>
         </motion.div> : <motion.div key={`home-${phase}`} className="home" {...fade}>
-          <h1>{phase === "ready" ? `${greeting(new Date().getHours())}.` : labels[phase]}</h1>
+          <h1>{phase === "ready" ? `${greeting(new Date().getHours())}.` : phase === "answer" && reviewed ? providerName(reviewed) + " response" : labels[phase]}</h1>
           {text && <article tabIndex={0}>{text}</article>}
           {phase === "ready" && connected && <p>{labels.ready} Ask by voice or type below.</p>}
-          {phase === "failed" && <p>Review expired or local inference failed. Check the backend extra and Ollama.</p>}
+          {phase === "failed" && <p>{reviewed ? "Request failed or expired. Check the API key, model and quota. Use local Qwen for screen requests." : "Review expired or local inference failed. Check the backend extra and Ollama."}</p>}
           {phase === "unavailable" && <p>This installation could not prepare its data, which may come from a newer release. Run the release status command from the deployment guide, then reinstall or restore a backup.</p>}
           {phase === "stopped" && <p>Requests are locked. Run python -m apps.backend.emergency clear, then exit from the tray and reopen.</p>}
-          {phase === "review" && <p>One question to {MODEL} on this PC. Approval expires in 30 seconds.</p>}
-          {phase === "running" && <p>Waiting for {MODEL} on this PC.</p>}
+          {phase === "review" && <p>{reviewed ? <>Send this text to <strong>{providerName(reviewed)}</strong> via {reviewed}{reviewed.startsWith("openrouter/") && " and its model host"}? Charges may apply. Expires in 30 seconds.</> : <>One question to {MODEL} on this PC. Approval expires in 30 seconds.</>}</p>}
+          {phase === "running" && <p>Waiting for {reviewed ? providerName(reviewed) : MODEL + " on this PC"}.</p>}
           {!connected && <p>The desktop host is not answering. Nothing is running from this panel.</p>}
         </motion.div>}
       </AnimatePresence>
@@ -225,8 +241,8 @@ export function App() {
       <span><strong>{settings.autoListen ? "Resume “Hey Jarvis”" : "Enable “Hey Jarvis”"}</strong>
         <small>Listen now, in the tray and on future launches.<br/>Nearby voices can ask about your screen.</small></span>
     </button>}
-    {canAsk && !handsfree && <form onSubmit={e => { e.preventDefault(); if (canSend) void act("propose", { question: draft }); }}>
-      <input ref={editor} aria-label="Ask JARVIS" placeholder="Ask JARVIS…" spellCheck={false} autoComplete="off" maxLength={1024}
+    {canAsk && !handsfree && <form onSubmit={e => { e.preventDefault(); if (canSend) void act("propose", route ? { question: draft, route } : { question: draft }); }}>
+      <input ref={editor} aria-label="Ask JARVIS" placeholder={route ? "Ask " + providerName(route) + "…" : "Ask JARVIS…"} spellCheck={false} autoComplete="off" maxLength={1024}
         value={draft} onChange={e => { const text = e.target.value; setDraft(current => ({ ...current, text })); }}/>
       <button hidden={live} className="primary" disabled={!canSend}>Review ↗</button>
       <button hidden={live} type="button" className="doIt" title="Plan steps in registered apps" disabled={!canSend}
@@ -254,7 +270,7 @@ export function App() {
     {phase === "review" && <div className="actions">
       <button disabled={waiting} onClick={() => act("decide", { id, approve: false })}>Deny</button>
       <button className="primary approve" data-armed={armed === id} disabled={waiting || armed !== id}
-        onClick={() => act("decide", { id, approve: true })}>Approve once</button>
+        onClick={() => act("decide", { id, approve: true, route: reviewed })}>{reviewed ? "Send once" : "Approve once"}</button>
     </div>}
     {phase === "running" && <button className="wide" onClick={() => act("clear")}>Cancel request</button>}
     <footer>
@@ -266,7 +282,7 @@ export function App() {
       <button className="stop" disabled={phase === "stopped"} onClick={() => act("stop")}>■ &nbsp; Emergency stop</button>
     </footer>
     <AnimatePresence>
-      {settingsOpen && <SettingsSheet key="settings" settings={settings} update={update} effective={effective}
+      {settingsOpen && <SettingsSheet key="settings" settings={settings} update={update} choose={route => { update({ route }); closeSettings(); }} effective={effective}
         handsfree={handsfree} canEnable={canEnable}
         toggleHandsfree={toggleHandsfree} graphics={graphics} onClose={closeSettings}/>}
     </AnimatePresence>

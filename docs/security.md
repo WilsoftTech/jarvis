@@ -99,6 +99,10 @@ The worker uses Windows desktop speech locally. JARVIS writes no audio or transc
 
 ## Desktop assistant
 
+The [model chooser](decisions/ADR-044.md) adds an explicit external text route. The native host checks a matching destination and review ID, visible panel and clear emergency state. The worker accepts only fixed HTTPS providers and validated model IDs, ignores environment proxies, refuses redirects and has no fallback. API replies have no tool or approval authority. Voice and images never enter this route. Provider billing, onward routing and retention apply. Closing the pipe cannot recall text already sent.
+
+The masked key field passes a new key to a fixed helper over IPC and stdin. Generic Windows credentials persist for the current Windows user on this machine. Other programs running as that user may access them. The view receives only saved or missing status on lookup. Remove the credential in Settings and revoke a compromised key at its provider. Local removal cannot revoke an issued key.
+
 The trusted embedded UI can propose one question and decide its current review. The Rust host validates the question and binds the decision to a single-use request ID with a 30-second expiry. The approval command takes no replacement prompt. The WebView has no shell, filesystem or general HTTP plugin. Replies are rendered as text. The executable expects a trusted development checkout and virtual environment. Never run it elevated.
 
 The worker receives the question on stdin. Dismissal, cancellation, emergency stop and exit close the pipe. Old replies cannot update a later turn. Emergency stop latches the shared stop for every JARVIS process until the operator clears it, and the assistant also stops when another process latches it. It cannot recall a question already sent to Ollama or stop a separately launched panel. No transcript database is created. Windows and WebView2 may retain profile data and the host creates an empty per-user instance lock.

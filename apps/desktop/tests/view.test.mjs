@@ -86,7 +86,7 @@ test("settings accept only known values", () => {
   assert.deepEqual(parseSettings("[]"), DEFAULT_SETTINGS);
   assert.deepEqual(parseSettings('{"quality":"ultra","startup":"no","motion":1}'), DEFAULT_SETTINGS);
   assert.deepEqual(parseSettings('{"quality":"cinematic","startup":false,"motion":"reduce","x":1}'),
-    { quality: "cinematic", startup: false, autoListen: false, motion: "reduce" });
+    { route: null, quality: "cinematic", startup: false, autoListen: false, motion: "reduce" });
   assert.equal(parseSettings('{"autoListen":"true"}').autoListen, false);
   assert.equal(parseSettings('{"autoListen":true}').autoListen, true);
 });
@@ -122,4 +122,13 @@ test("greeting follows the local hour", () => {
   assert.equal(greeting(18), "Good evening");
   assert.equal(greeting(0), "Good evening");
   assert.equal(greeting(4), "Good evening");
+});
+
+test("model destinations keep provider boundaries", () => {
+  for (const route of ["local", "openai/gpt-5-mini", "openrouter/openrouter/free", "openrouter/org/model:free"]) {
+    assert.equal(parseSettings(JSON.stringify({ route })).route, route);
+  }
+  for (const route of ["other/example", "gemini/../other", "openai/sk-example", "xai/", "openai/a?url=b"]) {
+    assert.equal(parseSettings(JSON.stringify({ route })).route, null);
+  }
 });

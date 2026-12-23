@@ -3,7 +3,37 @@
 export type Quality = "performance" | "balanced" | "cinematic";
 export type MotionPreference = "system" | "reduce";
 
+export const providers = {
+  openrouter: ["OpenRouter", "openrouter/free"],
+  openai: ["OpenAI", "gpt-5-mini"],
+  anthropic: ["Anthropic · Claude", "claude-haiku-4-5"],
+  gemini: ["Google Gemini", "gemini-3.1-flash-lite"],
+  deepseek: ["DeepSeek", "deepseek-flash"],
+  xai: ["xAI · Grok", "grok-4.7"],
+  mistral: ["Mistral", "mistral-small-latest"],
+  groq: ["Groq", "llama-3.3-70b-versatile"],
+} as const;
+export type Provider = keyof typeof providers;
+
+export function parseRoute(value: unknown): string | null {
+  if (value === "local") return value;
+  if (typeof value !== "string") return null;
+  const [provider, ...parts] = value.split("/");
+  if (!Object.hasOwn(providers, provider)) return null;
+  const model = parts.join("/");
+  if (/^(sk-|AIza|gsk_|xai-|AQ\.)/.test(model)) return null;
+  const valid = ["openrouter", "groq"].includes(provider)
+    ? /^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9._-]+)?(?::[A-Za-z0-9_-]+)?$/
+    : /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/;
+  return model.length <= 128 && !model.includes("..") && valid.test(model) ? value : null;
+}
+
+export function providerName(route: string): string {
+  return providers[route.split("/")[0] as Provider]?.[0] ?? "Local";
+}
+
 export interface Settings {
+  route: string | null;
   quality: Quality;
   startup: boolean;
   autoListen: boolean;
@@ -11,7 +41,7 @@ export interface Settings {
 }
 
 export const SETTINGS_KEY = "jarvis.view.v1";
-export const DEFAULT_SETTINGS: Settings = { quality: "performance", startup: true, autoListen: false, motion: "system" };
+export const DEFAULT_SETTINGS: Settings = { route: null, quality: "performance", startup: true, autoListen: false, motion: "system" };
 
 const QUALITIES: readonly Quality[] = ["performance", "balanced", "cinematic"];
 
@@ -21,6 +51,7 @@ export function parseSettings(raw: string | null): Settings {
   try { value = raw === null ? null : JSON.parse(raw); } catch { value = null; }
   const v = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
   return {
+    route: parseRoute(v.route),
     autoListen: v.autoListen === true,
     quality: QUALITIES.includes(v.quality as Quality) ? v.quality as Quality : DEFAULT_SETTINGS.quality,
     startup: typeof v.startup === "boolean" ? v.startup : DEFAULT_SETTINGS.startup,

@@ -2,7 +2,7 @@
 
 export type Phase = "ready" | "review" | "running" | "answer" | "failed" | "stopped" | "unavailable";
 /** Question review: phase, review number, text. */
-export type Snapshot = [Phase, number, string];
+export type Snapshot = [Phase, number, string, route?: string];
 
 export type Stage = "off" | "opening" | "wake" | "listening" | "transcribing" | "looking" | "speaking" | "closing";
 /** Microphone turn: stage, result serial, result kind, result text, speak replies. */

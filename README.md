@@ -19,6 +19,12 @@ uv run --locked python -m apps.backend.core
 
 Use the installed Python minor version for the bootstrap. Setup syncs from uv.lock, preserves existing packages and creates .env only when missing. The explicit core check validates configuration and upserts the latest version and UTC check time into ignored data/foundation.sqlite3. No server, AI model or UI is needed.
 
+## Choose a model
+
+On the first desktop launch after this update, choose **Local** for Qwen3-VL through Ollama or **API** for a hosted model. Change it later under **Settings → Answer model**. Select OpenRouter, OpenAI, Anthropic, Google Gemini, DeepSeek, xAI (Grok), Mistral or Groq. Enter the model ID your account supports and paste the matching API key into the password field. Windows Credential Manager keeps one key per provider. Remove keys from the same panel.
+
+Review a typed question and check the destination before **Send once**. Providers may charge for requests. OpenRouter forwards prompts to a model host. Voice, screen capture and app tasks stay local. Use local Qwen for typed screen requests. See the [model guide](docs/phases/phase-38.md).
+
 ## Phase 37 - Start app tasks by voice
 
 Register apps first (`uv run --locked --extra backend python -m apps.backend.hands register notepad`). Then say “Open Notepad and type hello” with Talk or hands-free. JARVIS brings the panel forward and plans the steps. You approve each step with a click. See the [Phase 37 guide](docs/phases/phase-37.md).

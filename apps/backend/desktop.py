@@ -17,7 +17,7 @@ async def _text(work: Awaitable[str]) -> Answer:
     return Answer(await work, False, 0.0, 0)
 
 
-async def answer(provider: Provider, source: BinaryIO) -> str:
+async def answer(provider: Provider, source: BinaryIO, *, allow_capture: bool = True) -> str:
     line = source.readline(1026)
     if not line.endswith(b"\n"):
         raise ValueError
@@ -30,6 +30,8 @@ async def answer(provider: Provider, source: BinaryIO) -> str:
     loop = asyncio.get_running_loop()
     look = eyes.asks_to_look(question)
     if look is not None:
+        if not allow_capture:
+            raise ModelUnavailable
         # The panel is excluded from capture, so this sees the window behind it.
         work = eyes.look(look, generate=provider.generate)
         generation = asyncio.create_task(_text(work))

@@ -31,7 +31,15 @@ STUB = """
 window.__host = {snapshot: ["ready", 0, ""], voice: ["off", 0, "", "", false],
   task: ["off", 0, [], 0, ""], fail: false, calls: []};
 window.__TAURI_INTERNALS__ = {invoke: async (cmd, args) => {
-  const h = window.__host; h.calls.push([cmd, args ?? null]);
+  const h = window.__host;
+  if (cmd === "credential") {
+    const {provider, action} = args;
+    h.keys ??= {};
+    if (action === "save") h.keys[provider] = true;
+    if (action === "remove") delete h.keys[provider];
+    return h.keys[provider] ? "saved" : "missing";
+  }
+  h.calls.push([cmd, args ?? null]);
   if (h.fail) throw new Error("unavailable");
   if (cmd in h) return h[cmd];
   return ["listen", "handsfree", "propose", "act", "step"].includes(cmd) ? true : null;
@@ -133,9 +141,10 @@ def open_view(
     page = browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
     if reduced:
         page.emulate_media(reduced_motion="reduce")
+    settings = {"route": "local", **settings}
     page.add_init_script(STUB + f"Object.assign(window.__host, {json.dumps(initial or {})});")
     page.add_init_script(
-        f"localStorage.setItem('jarvis.view.v1', {json.dumps(json.dumps(settings))})"
+        f"if (!localStorage.getItem('jarvis.view.v1')) localStorage.setItem('jarvis.view.v1', {json.dumps(json.dumps(settings))})"
     )
     page.route(f"{ORIGIN}/**", serve)
     page.goto(f"{ORIGIN}/index.html")
@@ -405,6 +414,46 @@ def check_handsfree(page: Page, size: tuple[int, int], out: Path, checks: Checks
     )
 
 
+def run_models(browser: Browser, out: Path, checks: Checks) -> None:
+    for size in [(380, 540), (442, 640)]:
+        page = open_view(browser, size, {"route": None, "startup": False})
+        page.on("pageerror", lambda _: checks.check("no model picker script error", False))
+        page.get_by_text("Choose your model").wait_for()
+        page.screenshot(path=out / f"{size[0]}x{size[1]}-welcome.png")
+        page.get_by_role("button", name="API Open or closed").click()
+        page.locator("select").select_option("openai")
+        page.get_by_label("API key", exact=True).fill("example-test-key")
+        page.screenshot(path=out / f"{size[0]}x{size[1]}-provider.png")
+        page.get_by_text("Save key and use model").click()
+        page.get_by_label("Ask JARVIS").wait_for()
+        page.reload()
+        page.get_by_label("Ask JARVIS").wait_for()
+        page.evaluate("window.__host.keys = { openai: true }")
+        page.get_by_label("Ask JARVIS").fill(QUESTION)
+        page.locator("form .primary").click()
+        route = "openai/gpt-5-mini"
+        checks.check(
+            f"{size} model choice keeps key out of preferences",
+            page.evaluate("JSON.parse(localStorage.getItem('jarvis.view.v1')).route") == route
+            and "example-test-key" not in page.evaluate("JSON.stringify(localStorage)")
+            and page.evaluate("window.__host.calls.find(([c]) => c === 'propose')[1].route")
+            == route,
+        )
+        set_host(page, {"snapshot": ["review", 3, QUESTION, route]})
+        page.get_by_label("Settings", exact=True).click()
+        page.get_by_text("Key saved on this PC", exact=False).first.wait_for()
+        page.get_by_role("button", name="Local Open weights").click()
+        page.get_by_text("Use local Qwen").click()
+        page.get_by_text("Send once").click()
+        checks.check(
+            f"{size} pending send retains reviewed destination",
+            page.evaluate("window.__host.calls.find(([c]) => c === 'decide')[1].route") == route
+            and page.evaluate("JSON.parse(localStorage.getItem('jarvis.view.v1')).route")
+            == "local",
+        )
+        page.close()
+
+
 def run_behaviour(browser: Browser, out: Path, checks: Checks) -> None:
     page = open_view(
         browser, (442, 640), {"quality": "performance", "startup": False, "motion": "system"}
@@ -653,7 +702,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     args.out.mkdir(parents=True, exist_ok=True)
     checks = Checks()
-    steps: list[Callable[..., None]] = [run_states, run_behaviour, run_startup]
+    steps: list[Callable[..., None]] = [run_models, run_states, run_behaviour, run_startup]
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="msedge", headless=True)
         if not args.measure_only:

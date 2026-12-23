@@ -36,6 +36,10 @@ fn exercise(app: &AppHandle) {
     tray_action(app, "show");
     until("reopened", || window.is_visible().unwrap());
     println!("Tray registered, dismissed and restored");
+    // First-run profiles require an explicit local choice before fixture questions.
+    window
+        .eval(r#"document.querySelector(".welcome .modelPicker .primary")?.click()"#)
+        .unwrap();
     if std::env::var("JARVIS_TEST_DRAFT_ONLY").as_deref() == Ok("1") {
         exercise_drafts(app, &window);
         return;

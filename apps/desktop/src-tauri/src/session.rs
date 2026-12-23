@@ -16,6 +16,7 @@ enum Turn {
 #[derive(Default)]
 pub struct Session {
     serial: u32,
+    pub route: String,
     turn: Turn,
 }
 
@@ -46,7 +47,21 @@ impl Session {
         (phase, self.serial, text.to_owned())
     }
 
+    #[cfg(test)]
     pub fn propose(&mut self, question: String) -> bool {
+        self.propose_to(question, String::new())
+    }
+
+    pub fn propose_to(&mut self, question: String, route: String) -> bool {
+        if !route.is_empty()
+            && (route.len() > 150
+                || !route.contains('/')
+                || !route
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-/:".contains(&b)))
+        {
+            return false;
+        }
         self.expire();
         if !matches!(self.turn, Turn::Ready | Turn::Answer(_) | Turn::Failed)
             || question.trim().is_empty()
@@ -55,6 +70,7 @@ impl Session {
         {
             return false;
         }
+        self.route = route;
         self.serial += 1;
         self.turn = Turn::Review(question, Instant::now() + Duration::from_secs(30));
         true
@@ -110,6 +126,18 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn binds_destination_at_review() {
+        let mut s = Session::default();
+        assert!(!s.propose_to("test".into(), "openai/test\nother".into()));
+        assert!(s.propose_to("test".into(), "openai/test".into()));
+        assert!(!s.propose_to("changed".into(), "gemini/test".into()));
+        assert_eq!(s.route, "openai/test");
+        s.decide(1, false, |_| panic!());
+        assert!(s.propose("local".into()));
+        assert!(s.route.is_empty());
+    }
+
     #[test]
     fn exact_single_use_review() {
         let mut s = Session::default();

@@ -138,10 +138,16 @@ fn worker(module: &str, file: &str) -> Option<Child> {
         .ok()
 }
 
-fn launch(app: AppHandle, id: u32, text: &str) -> Option<ChildStdin> {
-    let mut child = worker("apps.backend.desktop", "apps/backend/desktop.py")?;
+fn launch(app: AppHandle, id: u32, text: &str, route: &str) -> Option<ChildStdin> {
+    let mut child = if route.is_empty() {
+        worker("apps.backend.desktop", "apps/backend/desktop.py")?
+    } else {
+        worker("apps.backend.cloud", "apps/backend/cloud.py")?
+    };
     let mut input = child.stdin.take()?;
-    if writeln!(input, "{text}").is_err() {
+    if (!route.is_empty() && writeln!(input, "{route}").is_err())
+        || writeln!(input, "{text}").is_err()
+    {
         drop(input);
         let _ = child.wait();
         return None;
@@ -278,21 +284,74 @@ fn ask_allowed(app: &AppHandle) -> bool {
 }
 
 #[tauri::command]
-fn snapshot(state: State<Shared>) -> (&'static str, u32, String) {
-    state.lock().unwrap().snapshot()
+fn snapshot(state: State<Shared>) -> (&'static str, u32, String, String) {
+    let mut session = state.lock().unwrap();
+    let (phase, serial, text) = session.snapshot();
+    (phase, serial, text, session.route.clone())
 }
 
 #[tauri::command]
-fn propose(question: String, state: State<Shared>, window: WebviewWindow) -> bool {
-    window.is_visible().unwrap_or(false) && state.lock().unwrap().propose(question)
+async fn credential(
+    provider: String,
+    action: String,
+    key: String,
+    window: WebviewWindow,
+) -> Option<String> {
+    if !window.is_visible().unwrap_or(false)
+        || window.is_minimized().unwrap_or(true)
+        || emergency_active()
+        || provider.len() > 16
+        || !provider.bytes().all(|c| c.is_ascii_lowercase())
+        || !matches!(action.as_str(), "status" | "save" | "remove")
+        || key.len() > 2048
+        || key.chars().any(char::is_control)
+    {
+        return None;
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut child = worker("apps.backend.model_keys", "apps/backend/model_keys.py")?;
+        write!(child.stdin.take()?, "{provider}\n{action}\n{key}").ok()?;
+        let output = child.wait_with_output().ok()?;
+        let result = std::str::from_utf8(&output.stdout).ok()?.trim();
+        (output.status.success() && matches!(result, "saved" | "missing"))
+            .then(|| result.to_owned())
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 #[tauri::command]
-fn decide(id: u32, approve: bool, app: AppHandle, state: State<Shared>) {
-    state
-        .lock()
-        .unwrap()
-        .decide(id, approve, |question| launch(app, id, question));
+fn propose(
+    question: String,
+    route: Option<String>,
+    state: State<Shared>,
+    window: WebviewWindow,
+) -> bool {
+    window.is_visible().unwrap_or(false)
+        && state
+            .lock()
+            .unwrap()
+            .propose_to(question, route.unwrap_or_default())
+}
+
+#[tauri::command]
+fn decide(
+    id: u32,
+    approve: bool,
+    route: Option<String>,
+    app: AppHandle,
+    state: State<Shared>,
+    window: WebviewWindow,
+) {
+    let mut session = state.lock().unwrap();
+    let target = session.route.clone();
+    let allowed = approve
+        && route.unwrap_or_default() == target
+        && !emergency_active()
+        && window.is_visible().unwrap_or(false)
+        && !window.is_minimized().unwrap_or(true);
+    session.decide(id, allowed, |question| launch(app, id, question, &target));
 }
 
 #[tauri::command]
@@ -453,6 +512,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
         .manage(Tasks::default())
         .invoke_handler(tauri::generate_handler![
             snapshot,
+            credential,
             propose,
             decide,
             dismiss,

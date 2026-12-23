@@ -2,6 +2,10 @@
 
 Wilsoft Labs aims to deliver responsive, private assistance on Windows. Keep normal processing local, make actions visible and reversible where possible, and keep the user in control when a component fails.
 
+## Desktop model selection
+
+The WebView remembers an explicit local choice or a provider and model ID. The Rust session binds the destination to a single reviewed question and returns it with the snapshot. An empty destination uses the existing local worker. An approved API request uses a separate text-only worker with a fixed HTTPS destination. A separate helper manages per-provider Windows credentials over private pipes. See [ADR 044](docs/decisions/ADR-044.md).
+
 ## Desktop Talk
 
 The host maps a session checkbox to one fixed worker request, `direct` by default or `wake`. A legacy `listen` request still uses the wake filter. Whisper sends levels derived from each 100 ms PCM buffer. Windows speech reports its own input level. Only the current turn can update the meter, and the host clears it on stage changes. After successful exit, a spoken turn or rejected recognition can show a short preview for eight seconds. Talk authorizes one local spoken answer. After capture, the worker sends a confident question to the existing text-only loopback provider. The mic-off processing stage covers transcription and generation. Fixed commands stay local to the worker. The editor handles typed questions and legacy dictation separately. See [ADR 037](docs/decisions/ADR-037.md) and [ADR 038](docs/decisions/ADR-038.md).

@@ -47,3 +47,33 @@ legend { font: 500 10px var(--font-mono); letter-spacing: 0.16em; text-transform
 .about { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 20px 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12.5px; }
 .about dt { font: 500 10px var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-3); padding-top: 3px; }
 .about dd { margin: 0; color: var(--text-2); }
+
+.welcome { overflow-y: auto; }
+.onboarding { width: 100%; margin: auto; padding-block: 15px; }
+.onboarding h1 { margin-top: 0; }
+.onboarding > p { margin: 0 auto 18px; }
+.modelPicker { display: grid; gap: 10px; min-width: 0; }
+.modelPicker small, .keyStatus { display: block; font-size: 12px; line-height: 1.45; color: var(--text-2); }
+.modelModes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.modelModes button { text-align: left; padding: 10px 14px; font: 600 16px var(--font-display); }
+.modelModes small { font-family: var(--font-ui); margin-top: 2px; }
+.modelModes [aria-pressed=true] { color: var(--cyan); border-color: var(--cyan); background: rgb(34 211 238 / 0.08); }
+.localModel { background: var(--glass); border: 1px solid var(--line); border-radius: var(--r-md); padding: 16px; }
+.localModel strong { display: block; margin-bottom: 6px; }
+.modelPicker label { display: grid; gap: 4px; font-size: 12px; color: var(--text-2); }
+.modelPicker input, .modelPicker select {
+  width: 100%; padding: 8px 10px; font: 500 14px var(--font-ui); color: var(--text);
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-md);
+}
+.keyStatus { display: flex; align-items: center; justify-content: space-between; }
+.keyStatus .ghost { font-size: 12px; padding: 4px 8px; }
+.review p { overflow-wrap: anywhere; max-height: 7em; overflow: auto; flex: none; }
+@media (max-height: 590px) {
+  .onboarding { padding-block: 8px; }
+  .onboarding > p { margin-bottom: 8px; }
+  .modelPicker { gap: 6px; }
+  .onboarding .modelModes button { padding-block: 7px; }
+  .onboarding .modelPicker input, .onboarding .modelPicker select { padding-block: 6px; }
+}
+
+.welcome .dismiss { margin-left: auto; }

@@ -1,6 +1,6 @@
 # JARVIS engineering roadmap
 
-**37 phases · 37 implementations complete**
+**38 phases · 38 implementations complete**
 
 Completion tracks implementation within the documented scope. Hardware coverage and independent review are recorded separately.
 
@@ -43,6 +43,7 @@ Completion tracks implementation within the documented scope. Hardware coverage 
 | [35 · Direct Talk](phases/phase-35.md) | 100% complete | Direct spoken local answers, optional wake phrase, opt-in automatic hands-free startup and voice examples, input levels and temporary recognition feedback. Generated speech and desktop checks. Physical microphone verification remains open. |
 | [36 · Eyes](phases/phase-36.md) | 100% complete | Look at the window in use when asked, by voice or typed question, with local Qwen3-VL. A controlled Notepad capture was read correctly in about a minute on battery. Multi-monitor, high-DPI and physical microphone use remain open. |
 | [37 · Voice-started app tasks](phases/phase-37.md) | 100% complete | Spoken requests naming a registered app start the planner and bring the panel forward. Each step still needs a click. The planner produced correct plans for the registered Notepad app and an in-memory Calculator preset. Desktop end-to-end use with a registered app remains open. |
+| [38 · Desktop model choice](phases/phase-38.md) | 100% complete | First launch and Settings, local Qwen or eight hosted providers for reviewed text. Synthetic API contracts and isolated Windows credential checks. Live account access and billing untested. |
 
 ## Proposals
 

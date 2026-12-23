@@ -47,7 +47,7 @@ def cpu_by_type(cdp: CDPSession) -> dict[str, float]:
 
 
 def use(page: Page, quality: str, motion: str) -> None:
-    settings = {"quality": quality, "startup": False, "motion": motion}
+    settings = {"route": "local", "quality": quality, "startup": False, "motion": motion}
     page.evaluate("([k, s]) => localStorage.setItem(k, s)", [KEY, json.dumps(settings)])
     page.reload()
     page.wait_for_selector("input[aria-label='Ask JARVIS']")
