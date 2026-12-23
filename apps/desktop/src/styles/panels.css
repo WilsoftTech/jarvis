@@ -77,3 +77,17 @@ legend { font: 500 10px var(--font-mono); letter-spacing: 0.16em; text-transform
 }
 
 .welcome .dismiss { margin-left: auto; }
+
+.keyForm { display: grid; gap: 7px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.keyForm label { grid-template-columns: minmax(0, 1fr); }
+.keyForm [aria-invalid=true], .keyForm[data-state=invalid] select { border-color: var(--err); }
+.keyForm[data-state=invalid] .keyStatus { color: var(--err); }
+.keyForm[data-state=valid] .keyStatus { color: var(--ok); font-weight: 700; }
+.keyForm[data-state=valid] :is(input, select) { border-color: var(--ok); }
+.keyForm[data-state=checking] .keyStatus { color: var(--cyan); }
+.keyForm .keyStatus { min-height: 18px; }
+@media (max-height: 590px) {
+  .onboarding .keyForm { gap: 5px; }
+  .onboarding .keyForm label { grid-template-columns: 64px minmax(0, 1fr); align-items: center; }
+  .onboarding .keyForm .primary { padding-block: 8px; }
+}

@@ -15,6 +15,18 @@ export const providers = {
 } as const;
 export type Provider = keyof typeof providers;
 
+// Short or shared prefixes (especially sk-) never select a network destination.
+export function detectProvider(key: string): Provider | null {
+  if (!/^[!-~]{20,2048}$/.test(key)) return null;
+  if (key.startsWith("sk-or-v1-")) return "openrouter";
+  if (key.startsWith("sk-proj-") || key.startsWith("sk-svcacct-")) return "openai";
+  if (key.startsWith("sk-ant-api")) return "anthropic";
+  if (key.startsWith("AIza") || key.startsWith("AQ.")) return "gemini";
+  if (key.startsWith("xai-")) return "xai";
+  if (key.startsWith("gsk_")) return "groq";
+  return null;
+}
+
 export function parseRoute(value: unknown): string | null {
   if (value === "local") return value;
   if (typeof value !== "string") return null;

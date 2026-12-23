@@ -35,6 +35,12 @@ window.__TAURI_INTERNALS__ = {invoke: async (cmd, args) => {
   if (cmd === "credential") {
     const {provider, action} = args;
     h.keys ??= {};
+    if (action === "check") {
+      (h.checks ??= []).push(provider);
+      if (args.key.endsWith("rejected")) return "invalid";
+      if (args.key.endsWith("slow")) await new Promise(r => setTimeout(r, 650));
+      return "valid\\ngpt-5-mini\\ngpt-5";
+    }
     if (action === "save") h.keys[provider] = true;
     if (action === "remove") delete h.keys[provider];
     return h.keys[provider] ? "saved" : "missing";
@@ -421,8 +427,46 @@ def run_models(browser: Browser, out: Path, checks: Checks) -> None:
         page.get_by_text("Choose your model").wait_for()
         page.screenshot(path=out / f"{size[0]}x{size[1]}-welcome.png")
         page.get_by_role("button", name="API Open or closed").click()
-        page.locator("select").select_option("openai")
-        page.get_by_label("API key", exact=True).fill("example-test-key")
+        key = page.get_by_label("API key", exact=True)
+
+        def paste(value: str, key=key) -> None:
+            key.evaluate(
+                """(el, value) => {
+                const clipboardData = new DataTransfer();
+                clipboardData.setData("text/plain", value);
+                el.dispatchEvent(new ClipboardEvent("paste", {clipboardData, bubbles:true, cancelable:true}));
+            }""",
+                value,
+            )
+
+        paste("sk-ambiguous-synthetic-value")
+        checks.check(
+            f"{size} never guesses for ambiguous keys",
+            page.evaluate("!window.__host.checks")
+            and page.get_by_text("Confirm the provider", exact=False).is_visible(),
+        )
+        page.get_by_label("Provider", exact=True).select_option("deepseek")
+        page.get_by_text("Check with DeepSeek").click()
+        page.get_by_text("Key verified", exact=False).wait_for()
+        paste("sk-ant-api03-synthetic-slow")
+        paste("sk-proj-synthetic-rejected")
+        page.get_by_text("Key rejected", exact=False).wait_for()
+        page.wait_for_timeout(750)
+        checks.check(
+            f"{size} invalid key stays rejected after stale success",
+            key.get_attribute("aria-invalid") == "true"
+            and not page.get_by_text("Save key and use model").count(),
+        )
+        paste("  sk-proj-synthetic-example-test-key  ")
+        page.get_by_text("Key verified", exact=False).wait_for()
+        checks.check(
+            f"{size} pasted key detects provider and model",
+            page.get_by_label("Provider", exact=True).input_value() == "openai"
+            and page.get_by_label("Model", exact=True).input_value() == "gpt-5-mini"
+            and page.evaluate("window.__host.checks")
+            == ["deepseek", "anthropic", "openai", "openai"]
+            and key.evaluate("el => getComputedStyle(el).borderTopColor") == "rgb(52, 211, 153)",
+        )
         page.screenshot(path=out / f"{size[0]}x{size[1]}-provider.png")
         page.get_by_text("Save key and use model").click()
         page.get_by_label("Ask JARVIS").wait_for()

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { choose, dictate, emptyDraft } from "../src/app/draft.ts";
 import { CORE_STATES, deriveCore, settle, SUCCESS_MS, coreLabel } from "../src/app/coreState.ts";
-import { DEFAULT_SETTINGS, PROFILES, SETTLE_MS, greeting, lowerQuality, parseSettings } from "../src/app/settings.ts";
+import { detectProvider, DEFAULT_SETTINGS, PROFILES, SETTLE_MS, greeting, lowerQuality, parseSettings } from "../src/app/settings.ts";
 
 test("dictation fills an empty box and leaves identical text alone", () => {
   const first = dictate(emptyDraft, "First question?");
@@ -130,5 +130,15 @@ test("model destinations keep provider boundaries", () => {
   }
   for (const route of ["other/example", "gemini/../other", "openai/sk-example", "xai/", "openai/a?url=b"]) {
     assert.equal(parseSettings(JSON.stringify({ route })).route, null);
+  }
+});
+
+test("only distinctive key prefixes select a destination", () => {
+  for (const [prefix, provider] of Object.entries({
+    "sk-or-v1-": "openrouter", "sk-proj-": "openai", "sk-svcacct-": "openai",
+    "sk-ant-api03-": "anthropic", "AIza": "gemini", "AQ.": "gemini", "xai-": "xai", "gsk_": "groq",
+  })) assert.equal(detectProvider(prefix + "synthetic-fixture-only"), provider);
+  for (const key of ["sk-proj-", "sk-ambiguous-example-only", "unknown-key-format", "gsk_incomplete key value"]) {
+    assert.equal(detectProvider(key), null);
   }
 });

@@ -34,6 +34,14 @@ def destination(route: str) -> tuple[str, str]:
     return name, model
 
 
+def auth_headers(name: str, key: str) -> dict[str, str]:
+    if name == "gemini":
+        return {"x-goog-api-key": key}
+    if name == "anthropic":
+        return {"x-api-key": key, "anthropic-version": "2023-06-01"}
+    return {"Authorization": f"Bearer {key}"}
+
+
 def payload(name: str, model: str, prompt: str) -> dict[str, Any]:
     if name == "gemini":
         return {
@@ -92,11 +100,7 @@ class Cloud:
         key = read_key(name)
         if not key:
             raise ModelUnavailable
-        headers = (
-            {"x-goog-api-key": key} if name == "gemini" else {"Authorization": f"Bearer {key}"}
-        )
-        if name == "anthropic":
-            headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
+        headers = auth_headers(name, key)
         try:
             async with (
                 asyncio.timeout(80),

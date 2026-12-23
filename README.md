@@ -21,7 +21,7 @@ Use the installed Python minor version for the bootstrap. Setup syncs from uv.lo
 
 ## Choose a model
 
-On the first desktop launch after this update, choose **Local** for Qwen3-VL through Ollama or **API** for a hosted model. Change it later under **Settings → Answer model**. Select OpenRouter, OpenAI, Anthropic, Google Gemini, DeepSeek, xAI (Grok), Mistral or Groq. Enter the model ID your account supports and paste the matching API key into the password field. Windows Credential Manager keeps one key per provider. Remove keys from the same panel.
+On the first desktop launch after this update, choose **Local** for Qwen3-VL through Ollama or **API** for a hosted model. Change it later under **Settings → Answer model**. Select OpenRouter, OpenAI, Anthropic, Google Gemini, DeepSeek, xAI (Grok), Mistral or Groq. Paste your key into the masked field. A recognizable format starts a read-only check with that provider. For ambiguous formats, select the provider and click **Check with…**. Green means that the key check succeeded and Jarvis found a text model. Choose a listed model and click **Save key and use model**. Jarvis checks again before saving. Model listings cannot guarantee generation access, quota or billing status. Windows Credential Manager keeps one key per provider. Remove keys from the same panel.
 
 Review a typed question and check the destination before **Send once**. Providers may charge for requests. OpenRouter forwards prompts to a model host. Voice, screen capture and app tasks stay local. Use local Qwen for typed screen requests. See the [model guide](docs/phases/phase-38.md).
 

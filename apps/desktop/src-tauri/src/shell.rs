@@ -295,6 +295,7 @@ async fn credential(
     provider: String,
     action: String,
     key: String,
+    model: String,
     window: WebviewWindow,
 ) -> Option<String> {
     if !window.is_visible().unwrap_or(false)
@@ -302,7 +303,12 @@ async fn credential(
         || emergency_active()
         || provider.len() > 16
         || !provider.bytes().all(|c| c.is_ascii_lowercase())
-        || !matches!(action.as_str(), "status" | "save" | "remove")
+        || !matches!(
+            action.as_str(),
+            "status" | "check" | "save" | "use" | "remove"
+        )
+        || model.len() > 128
+        || model.chars().any(char::is_control)
         || key.len() > 2048
         || key.chars().any(char::is_control)
     {
@@ -310,11 +316,20 @@ async fn credential(
     }
     tauri::async_runtime::spawn_blocking(move || {
         let mut child = worker("apps.backend.model_keys", "apps/backend/model_keys.py")?;
-        write!(child.stdin.take()?, "{provider}\n{action}\n{key}").ok()?;
+        write!(child.stdin.take()?, "{provider}\n{action}\n{model}\n{key}").ok()?;
         let output = child.wait_with_output().ok()?;
         let result = std::str::from_utf8(&output.stdout).ok()?.trim();
-        (output.status.success() && matches!(result, "saved" | "missing"))
-            .then(|| result.to_owned())
+        if !output.status.success() || result.len() > 132000 {
+            return None;
+        }
+        match result {
+            "saved" | "missing" | "invalid" | "offline" | "limited" | "quota" | "denied"
+            | "unavailable" | "error" => Some(result.to_owned()),
+            _ if action == "check" && result.lines().next() == Some("valid") => {
+                Some(result.to_owned())
+            }
+            _ => None,
+        }
     })
     .await
     .ok()

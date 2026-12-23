@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { parseRoute, providers, type Provider } from "../app/settings.ts";
+import { detectProvider, parseRoute, providers, type Provider } from "../app/settings.ts";
 import { MODEL } from "../app/text.ts";
 
 interface Props {
@@ -8,79 +8,152 @@ interface Props {
   choose(route: string): void;
 }
 
-type KeyState = "checking" | "saved" | "missing" | "error";
+const messages = {
+  idle: "Paste a key to detect its provider.",
+  manual: "Confirm the provider before checking this key.",
+  saved: "Key saved on this PC",
+  missing: "No saved key. Paste a key to begin.",
+  malformed: "Check the key length and remove spaces.",
+  checking: "Checking key and available models…",
+  valid: "✓ Key verified",
+  invalid: "Key rejected. It may be invalid or inactive.",
+  denied: "Access denied. Check the key’s model permissions.",
+  quota: "No available credit or key budget.",
+  limited: "Rate limited. Try again later.",
+  offline: "Couldn’t reach the provider. Try again.",
+  unavailable: "No matching text model available.",
+  error: "Couldn’t verify this key. Check the provider or try again.",
+};
+type Status = keyof typeof messages;
+type Action = "check" | "status" | "save" | "use" | "remove";
 
-async function credential(provider: Provider, action: string, key = ""): Promise<KeyState> {
+async function credential(provider: Provider, action: Action, key = "", model = ""): Promise<{ status: Status; models: string[] }> {
   try {
-    const result = await invoke<string>("credential", { provider, action, key });
-    if (result === "saved" || result === "missing") return result;
-  } catch { /* Never display IPC details or the submitted key. */ }
-  return "error";
+    const result = await invoke<string>("credential", { provider, action, key, model });
+    const [state, ...models] = result.split(/\r?\n/);
+    if (action === "check" && state === "valid" && models.length &&
+        models.every(id => parseRoute(provider + "/" + id))) {
+      return { status: "valid" as const, models };
+    }
+    if (state !== "valid" && Object.hasOwn(messages, state)) {
+      return { status: state as Status, models: [] };
+    }
+  } catch { /* Never surface IPC details, provider output or key material. */ }
+  return { status: "error" as const, models: [] };
 }
 
-function CloudModel({ provider, route, choose }: Props & { provider: Provider }) {
-  const [model, setModel] = useState(route?.startsWith(provider + "/")
-    ? route.slice(provider.length + 1) : String(providers[provider][1]));
-  const [status, setStatus] = useState<KeyState>("checking");
+function CloudModel({ route, choose }: Props) {
+  const [provider, setProvider] = useState<Provider>(() =>
+    route && route !== "local" ? route.split("/")[0] as Provider : "openrouter");
+  const [status, setStatus] = useState<Status>("idle");
   const [key, setKey] = useState("");
+  const [saved, setSaved] = useState(false);
   const [remove, setRemove] = useState(false);
-  const active = useRef(false);
+  const [models, setModels] = useState<string[]>([]);
+  const [model, setModel] = useState("");
+  const [busy, setBusy] = useState(false);
+  const revision = useRef(0);
+
   useEffect(() => {
-    active.current = true;
-    void credential(provider, "status").then(value => { if (active.current) setStatus(value); });
-    return () => { active.current = false; };
-  }, [provider]);
-  const target = parseRoute(provider + "/" + model.trim());
-  async function save() {
-    if (!target) return;
-    if (key.trim()) {
-      setStatus("checking");
-      const result = await credential(provider, "save", key.trim());
-      setKey("");
-      setStatus(result);
-      if (!active.current || result !== "saved") return;
-    } else if (status !== "saved") return;
-    choose(target);
+    if (key) return;
+    const id = ++revision.current;
+    void credential(provider, "status").then(result => {
+      if (id !== revision.current) return;
+      setSaved(result.status === "saved");
+      setStatus(result.status);
+    });
+  }, [provider, key]);
+  useEffect(() => () => { revision.current++; }, []);
+
+  function reset() {
+    revision.current++;
+    setModels([]); setModel(""); setRemove(false); setSaved(false);
   }
-  return <>
-    <label>Model ID<input value={model} spellCheck={false} maxLength={128}
-      onChange={e => setModel(e.target.value)}/></label>
-    {!target && <p className="note">Use a model ID from this provider.</p>}
+  async function check(name: Provider, candidate: string) {
+    const id = ++revision.current;
+    setStatus("checking");
+    const result = await credential(name, "check", candidate);
+    if (revision.current !== id) return;
+    setStatus(result.status);
+    setModels(result.models);
+    const previous = route?.startsWith(name + "/") ? route.slice(name.length + 1) : "";
+    const preferred = [previous, providers[name][1]].find(id => result.models.includes(id));
+    setModel(preferred ?? result.models[0] ?? "");
+  }
+  function edit(raw: string, pasted: boolean) {
+    reset();
+    const value = raw.trim();
+    setKey(value);
+    if (!value) { setStatus("idle"); return; }
+    if (!/^[!-~]{8,2048}$/.test(value)) { setStatus("malformed"); return; }
+    const detected = detectProvider(value);
+    if (detected) setProvider(detected);
+    if (pasted && detected) void check(detected, value);
+    else setStatus("manual");
+  }
+  async function apply(action: "save" | "use" | "remove") {
+    const id = ++revision.current;
+    setBusy(true);
+    const result = await credential(provider, action, key, model);
+    if (revision.current !== id) return;
+    setBusy(false); setRemove(false);
+    if (action === "remove" && result.status === "missing") {
+      reset(); setStatus("missing");
+      if (route?.startsWith(provider + "/")) choose("local");
+    } else if (action !== "remove" && result.status === "saved") {
+      setKey(""); choose(provider + "/" + model);
+    } else {
+      setModels([]); setModel(""); setStatus(result.status);
+    }
+  }
+
+  const verified = status === "valid";
+  const rejected = ["invalid", "denied", "malformed"].includes(status);
+  const name = providers[provider][0];
+  return <div className="keyForm" data-state={verified ? "valid" : rejected ? "invalid" : status}>
     <label>API key<input type="password" autoComplete="off" spellCheck={false}
-      placeholder={status === "saved" ? "Saved · Enter a replacement" : "Paste your provider key"}
-      value={key} maxLength={2048} onChange={e => setKey(e.target.value)}/></label>
-    <div className="keyStatus" role="status">
-      {status === "checking" ? "Checking Windows credentials…" : status === "error" ? "Key unavailable. Check the key and Windows credentials."
-        : status === "saved" ? "Key saved on this PC" : "Save to Windows Credential Manager"}
-      {status === "saved" && <button className="ghost" onClick={async () => {
-        if (!remove) { setRemove(true); return; }
-        setStatus("checking");
-        const result = await credential(provider, "remove");
-        setStatus(result); setRemove(false); setKey("");
-        if (active.current && result === "missing" && route?.startsWith(provider + "/")) choose("local");
+      placeholder={saved ? "Saved · Paste a replacement" : "Paste to detect and check"}
+      value={key} disabled={busy} aria-invalid={rejected} aria-describedby="keyHelp keyResult"
+      onPaste={e => { e.preventDefault(); edit(e.clipboardData.getData("text/plain"), true); }}
+      onChange={e => edit(e.target.value, false)}/></label>
+    <small id="keyHelp">Pasting a recognized key checks it with that provider. No prompt is sent.</small>
+    <label>Provider<select aria-label="Provider" value={provider} disabled={busy}
+      onChange={e => {
+        const next = e.target.value as Provider;
+        reset(); setProvider(next);
+        if (detectProvider(key)) { setKey(""); setStatus("idle"); }
+        else setStatus(key ? "manual" : "idle");
+      }}>
+      {Object.entries(providers).map(([id, [label]]) => <option key={id} value={id}>{label}</option>)}
+    </select></label>
+    <div id="keyResult" className="keyStatus" role="status">
+      {busy ? "Updating…" : messages[status]}
+      {saved && !key && <button disabled={busy} className="ghost" onClick={() => {
+        if (!remove) setRemove(true);
+        else void apply("remove");
       }}>{remove ? "Confirm removal" : "Remove key"}</button>}
     </div>
-    <small>Each approved text goes to {providers[provider][0]}{provider === "openrouter" ? " and its chosen model host" : ""}. Provider charges and data policies apply.</small>
-    <button className="primary" disabled={!target || status === "checking" ||
-      (key.trim() ? !/^[!-~]{8,2048}$/.test(key.trim()) : status !== "saved")} onClick={save}>
-      {key.trim() ? "Save key and use model" : "Use model"}</button>
-  </>;
+    {verified && <label>Model<select aria-label="Model" value={model} disabled={busy} onChange={e => setModel(e.target.value)}>
+      {models.map(id => <option key={id} value={id}>{id}</option>)}
+    </select></label>}
+    <small>Approved text goes to {name}{provider === "openrouter" ? " and its model host" : ""}. Charges may apply.</small>
+    {verified ? <button className="primary" disabled={busy || !model} onClick={() => void apply(key ? "save" : "use")}>
+      {key ? "Save key and use model" : "Use model"}
+    </button> : <button className="primary" disabled={busy || status === "checking" || (!saved && !key) ||
+      (!!key && !/^[!-~]{8,2048}$/.test(key))} onClick={() => void check(provider, key)}>
+      {status === "checking" ? "Checking…" : "Check with " + name}
+    </button>}
+  </div>;
 }
 
 export function ModelPicker({ route, choose }: Props) {
   const [cloud, setCloud] = useState(!!route && route !== "local");
-  const [provider, setProvider] = useState<Provider>(() => route && route !== "local" ? route.split("/")[0] as Provider : "openrouter");
   return <div className="modelPicker">
     <div className="modelModes" role="group" aria-label="Model source">
       <button aria-pressed={!cloud} onClick={() => setCloud(false)}>Local<small>Open weights</small></button>
       <button aria-pressed={cloud} onClick={() => setCloud(true)}>API<small>Open or closed</small></button>
     </div>
-    {cloud ? <>
-      <label>Provider<select value={provider} onChange={e => setProvider(e.target.value as Provider)}>
-        {Object.entries(providers).map(([id, [name]]) => <option key={id} value={id}>{name}</option>)}
-      </select></label>
-      <CloudModel key={provider} provider={provider} route={route} choose={choose}/>
-    </> : <>
+    {cloud ? <CloudModel route={route} choose={choose}/> : <>
       <div className="localModel"><strong>{MODEL}</strong>
         <small>Runs on this PC through Ollama. Requires the local model. No API key or external requests.</small></div>
       <button className="primary" onClick={() => choose("local")}>Use local Qwen</button>

@@ -1,5 +1,6 @@
 """Windows generic credentials for reviewed desktop questions. Never return key material to the view."""
 
+import asyncio
 import ctypes as c
 import sys
 from ctypes import wintypes as w
@@ -69,7 +70,7 @@ def read_key(provider: str) -> str | None:
         api.CredFree(ptr)
 
 
-def manage(provider: str, action: str, key: str) -> str:
+def manage(provider: str, action: str, key: str, model: str = "") -> str:
     target = _target(provider)
     if action == "status" and not key:
         return "saved" if read_key(provider) else "missing"
@@ -77,9 +78,22 @@ def manage(provider: str, action: str, key: str) -> str:
         if not _api().CredDeleteW(target, GENERIC, 0) and c.get_last_error() != NOT_FOUND:
             raise OSError
         return "missing"
-    if action != "save":
+    if action not in ("check", "save", "use") or (action == "use" and key):
         raise ValueError
-    blob = c.create_string_buffer(_checked(key).encode("ascii"))
+    from .model_check import verify
+
+    candidate = _checked(key) if key else read_key(provider)
+    if not candidate or (action == "save" and not key):
+        return "missing"
+    result = asyncio.run(emergency.guarded(verify(provider, candidate)))
+    if action == "check" or not result.startswith("valid\n"):
+        return result
+    if model not in result.splitlines()[1:]:
+        return "unavailable"
+    emergency.require_clear()
+    if action == "use":
+        return "saved"
+    blob = c.create_string_buffer(candidate.encode("ascii"))
     entry = Credential(
         Type=GENERIC,
         TargetName=target,
@@ -96,7 +110,7 @@ def manage(provider: str, action: str, key: str) -> str:
 if __name__ == "__main__":
     try:
         emergency.require_clear()
-        provider, action, key = sys.stdin.buffer.read(2200).decode("ascii").split("\n")
-        print(manage(provider, action, key))
+        provider, action, model, key = sys.stdin.buffer.read(2300).decode("ascii").split("\n")
+        print(manage(provider, action, key, model))
     except (OSError, ValueError, emergency.EmergencyActive):
         raise SystemExit(1) from None
