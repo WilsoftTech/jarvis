@@ -15,6 +15,7 @@ pub type VoiceSnapshot = (
     Option<u8>,
     String,
     bool,
+    String,
 );
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -57,6 +58,7 @@ pub struct Voice {
     standby: Option<Instant>,
     task: Option<String>,
     stopped: bool,
+    route: String,
     pub speak_replies: bool,
 }
 
@@ -121,7 +123,17 @@ impl Voice {
                 String::new()
             },
             self.handsfree(),
+            // The model answering this turn, empty for the local one.
+            if done {
+                String::new()
+            } else {
+                self.route.clone()
+            },
         )
+    }
+
+    pub fn answered_by(&mut self, route: &str) {
+        self.route = route.to_owned();
     }
 
     pub fn handsfree(&self) -> bool {
@@ -168,6 +180,7 @@ impl Voice {
             return None;
         }
         self.serial += 1;
+        self.route.clear();
         self.kind = "";
         self.text.clear();
         self.clear_feedback();
@@ -453,10 +466,20 @@ mod tests {
                 false,
                 None,
                 String::new(),
-                false
+                false,
+                String::new()
             )
         );
         assert!(v.idle());
+        // The model in use is shown only while its turn is live.
+        let id = v.start(true, |_| Some(pipe())).unwrap();
+        v.answered_by("openai/test");
+        assert_eq!(v.snapshot().8, "openai/test");
+        v.mute();
+        v.ended(id, true);
+        assert_eq!(v.snapshot().8, "");
+        v.begin(|_| Some(pipe())).unwrap();
+        assert_eq!(v.snapshot().8, "");
     }
 
     #[test]

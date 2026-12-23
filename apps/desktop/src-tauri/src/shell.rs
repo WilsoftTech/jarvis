@@ -173,12 +173,24 @@ fn launch(app: AppHandle, id: u32, text: &str, route: &str) -> Option<ChildStdin
 
 // One voice worker turn. The request is fixed by the host: the view never chooses it.
 fn hear(app: &AppHandle, request: &str) -> bool {
+    hear_with(app, request, "")
+}
+
+// A capture turn whose questions go to the model the operator chose for voice.
+fn hear_with(app: &AppHandle, request: &str, route: &str) -> bool {
+    if !route.is_empty() && !crate::session::route_ok(route) {
+        return false;
+    }
     let handsfree = request == "handsfree";
-    let request = request.to_owned();
+    let request = if route.is_empty() {
+        request.to_owned()
+    } else {
+        format!("{request} {route}")
+    };
     let handle = app.clone();
-    app.state::<Hearing>()
-        .lock()
-        .unwrap()
+    let hearing = app.state::<Hearing>();
+    let mut voice = hearing.lock().unwrap();
+    let started = voice
         .start(handsfree, move |id| {
             let mut child = worker("apps.backend.voice.pipe", "apps/backend/voice/pipe.py")?;
             let job = crate::voice_job::attach(&mut child)?;
@@ -217,7 +229,11 @@ fn hear(app: &AppHandle, request: &str) -> bool {
             });
             Some(input)
         })
-        .is_some()
+        .is_some();
+    if started {
+        voice.answered_by(route);
+    }
+    started
 }
 
 // A spoken app task from the current voice worker. The panel comes forward because every
@@ -413,16 +429,22 @@ fn voice(hearing: State<Hearing>) -> crate::voice::VoiceSnapshot {
 }
 
 #[tauri::command]
-fn listen(app: AppHandle, window: WebviewWindow, wake: Option<bool>) -> bool {
+fn listen(
+    app: AppHandle,
+    window: WebviewWindow,
+    wake: Option<bool>,
+    route: Option<String>,
+) -> bool {
     window.is_visible().unwrap_or(false)
         && ask_allowed(&app)
-        && hear(
+        && hear_with(
             &app,
             if wake.unwrap_or_default() {
                 "wake"
             } else {
                 "direct"
             },
+            &route.unwrap_or_default(),
         )
 }
 
@@ -438,7 +460,7 @@ fn update_tray(app: &AppHandle) {
 }
 
 #[tauri::command]
-fn handsfree(app: AppHandle, window: WebviewWindow) -> bool {
+fn handsfree(app: AppHandle, window: WebviewWindow, route: Option<String>) -> bool {
     if !window.is_visible().unwrap_or(false)
         || window.is_minimized().unwrap_or(true)
         || !ask_allowed(&app)
@@ -446,7 +468,7 @@ fn handsfree(app: AppHandle, window: WebviewWindow) -> bool {
     {
         return false;
     }
-    let started = hear(&app, "handsfree");
+    let started = hear_with(&app, "handsfree", &route.unwrap_or_default());
     update_tray(&app);
     started
 }

@@ -12,7 +12,7 @@ import { TaskCenter } from "../ui/TaskCenter.tsx";
 import { coreLabel, deriveCore } from "./coreState.ts";
 import { choose, dictate, emptyDraft } from "./draft.ts";
 import { useHost, useSettings, useSettledCore, useSystemReducedMotion } from "./hooks.ts";
-import { greeting, lowerQuality, providerName, type Quality } from "./settings.ts";
+import { greeting, lowerQuality, providerName, voiceRoute, type Quality, type Settings } from "./settings.ts";
 import { guide, labels, mic, MODEL, voiceCue } from "./text.ts";
 
 const fade = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -6 },
@@ -47,7 +47,8 @@ export function App() {
   });
   const { snapshot: [phase, id, text, reviewed = ""], hearing, task, connected, polled, hidden } = host;
   const route = settings.route === "local" ? "" : settings.route ?? "";
-  const [stage, voiceSerial, heardKind, heardText, speakReplies, level, preview, handsfree = false] = hearing;
+  const spoken = voiceRoute(settings);
+  const [stage, voiceSerial, heardKind, heardText, speakReplies, level, preview, handsfree = false, answering = ""] = hearing;
   const [taskStage, taskSerial, taskSteps, reviewing, outcome] = task;
   const tasking = taskStage !== "off" || taskSteps.length > 0 || outcome !== "";
   const tip = step !== null && phase === "ready" && !tasking ? guide[step] : null;
@@ -105,7 +106,7 @@ export function App() {
   }
   async function talk() {
     setError("");
-    try { if (!await invoke<boolean>("listen", { wake })) setError("The microphone is unavailable right now."); }
+    try { if (!await invoke<boolean>("listen", spoken ? { wake, route: spoken } : { wake })) setError("The microphone is unavailable right now."); }
     catch { setError("Request failed. Check the desktop connection."); }
   }
   async function toggleHandsfree(on: boolean) {
@@ -114,7 +115,7 @@ export function App() {
     setError("");
     try {
       if (!on) await invoke("mute");
-      else if (!await invoke<boolean>("handsfree")) setError("Hands-free could not start. Finish the current turn and try again.");
+      else if (!await invoke<boolean>("handsfree", spoken ? { route: spoken } : undefined)) setError("Hands-free could not start. Finish the current turn and try again.");
     } catch { setError("Request failed. Check the desktop connection."); }
   }
   function closeSettings() { setSettingsOpen(false); settingsButton.current?.focus(); }
@@ -132,6 +133,21 @@ export function App() {
       void toggleHandsfree(true);
     }
   }, [polled, starting, canEnable, hidden, phase, voiceSerial, draft, settingsOpen, settings.route]);
+  // A running voice worker keeps the model it started with. Changing the model ends that session
+  // and starts one new session, unless something else intervened.
+  const restart = useRef(false);
+  function chooseModel(change: Partial<Settings>) {
+    update(change);
+    if (handsfree && voiceRoute({ ...settings, ...change }) !== answering) {
+      restart.current = true;
+      void toggleHandsfree(false);
+    }
+  }
+  useEffect(() => {
+    if (!restart.current || live) return;
+    restart.current = false;
+    if (canEnable && !hidden) void toggleHandsfree(true);
+  }, [live, canEnable, hidden]);
   const canSend = connected && !waiting && !live && !choosing && !!draft.trim();
   const cue = connected && canAsk ? voiceCue[stage] : undefined;
   const micOn = stage === "opening" || stage === "wake" || stage === "listening";
@@ -160,12 +176,14 @@ export function App() {
       </header>
       <div className="onboarding">
         <h1>Choose your model</h1>
-        <p>For reviewed text. Change anytime in Settings.</p>
-        <ModelPicker key={String(hidden)} route={null} choose={route => update({ route })}/>
+        <p>For typed and spoken questions. Change anytime in Settings.</p>
+        <ModelPicker key={String(hidden)} route={null} choose={route => update({ route, voiceCloud: route !== "local" })}/>
       </div>
     </main>;
   }
-  const current = live || tasking ? "" : ["review", "running"].includes(phase) ? reviewed : route;
+  // Screen questions and app tasks always use the local model, whatever answers questions.
+  const current = tasking || stage === "looking" ? "" : live ? answering
+    : ["review", "running"].includes(phase) ? reviewed : route;
   return <MotionConfig reducedMotion={reduced ? "always" : "user"}>
   <main data-guide={tip?.anchor} data-core={coreState} data-reduced={reduced}>
     <header onMouseDown={e => { if (e.button === 0 && !(e.target as Element).closest("button")) void invoke("drag"); }}>
@@ -183,7 +201,7 @@ export function App() {
         paused={hidden || starting || settingsOpen} onSlow={() => setEffective(q => lowerQuality(q))}/>
       <div className="status" role="status" aria-live="polite">
         <span className="dot" aria-hidden="true"/>{cue && stage === "opening" ? "Preparing" : coreLabel[coreState]}
-        <span className="model">{current ? "API · " + providerName(current) : "Local · " + MODEL}</span>
+        <span className="model" title={current || MODEL}>{current ? "API · " + providerName(current) : "Local · " + MODEL}</span>
       </div>
       <AnimatePresence mode="popLayout" initial={false}>
         {choosing ? <div key="dictation" className="home" aria-live="polite" aria-atomic="true">
@@ -260,7 +278,7 @@ export function App() {
     {tasking && !reviewing && taskStage !== "off" && <button className="wide" onClick={() => void invoke("end_task")}>Stop task</button>}
     {tasking && taskStage === "off" && <button className="primary wide" onClick={() => void invoke("end_task")}>Done</button>}
     {handsfree && <div className="handsfree" role="status">Hands-free on · Stays on in the tray
-      <small>{settings.autoListen ? "Starts on launch · Change in Settings" : "This session only"}</small></div>}
+      <small>{route && !answering ? "Voice uses local Qwen · Change in Settings" : settings.autoListen ? "Starts on launch · Change in Settings" : "This session only"}</small></div>}
     {canAsk && !choosing && !handsfree && <div className="voiceOptions">
       <label className="speakToggle"><input type="checkbox" checked={wake} disabled={live}
         onChange={e => setWake(e.target.checked)}/> Require “Hey Jarvis”</label>
@@ -282,7 +300,8 @@ export function App() {
       <button className="stop" disabled={phase === "stopped"} onClick={() => act("stop")}>■ &nbsp; Emergency stop</button>
     </footer>
     <AnimatePresence>
-      {settingsOpen && <SettingsSheet key="settings" settings={settings} update={update} choose={route => { update({ route }); closeSettings(); }} effective={effective}
+      {settingsOpen && <SettingsSheet key="settings" settings={settings} update={update} choose={route => { chooseModel({ route, voiceCloud: route !== "local" }); closeSettings(); }}
+        speakWith={voiceCloud => chooseModel({ voiceCloud })} effective={effective}
         handsfree={handsfree} canEnable={canEnable}
         toggleHandsfree={toggleHandsfree} graphics={graphics} onClose={closeSettings}/>}
     </AnimatePresence>

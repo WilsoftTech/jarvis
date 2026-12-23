@@ -44,8 +44,15 @@ export function providerName(route: string): string {
   return providers[route.split("/")[0] as Provider]?.[0] ?? "Local";
 }
 
+/** The hosted model for spoken questions, or an empty string for the local one. */
+export function voiceRoute(settings: Pick<Settings, "route" | "voiceCloud">): string {
+  return settings.voiceCloud && settings.route && settings.route !== "local" ? settings.route : "";
+}
+
 export interface Settings {
   route: string | null;
+  /** Spoken questions may go to the hosted model without review. Never inferred from the route. */
+  voiceCloud: boolean;
   quality: Quality;
   startup: boolean;
   autoListen: boolean;
@@ -53,7 +60,7 @@ export interface Settings {
 }
 
 export const SETTINGS_KEY = "jarvis.view.v1";
-export const DEFAULT_SETTINGS: Settings = { route: null, quality: "performance", startup: true, autoListen: false, motion: "system" };
+export const DEFAULT_SETTINGS: Settings = { route: null, voiceCloud: false, quality: "performance", startup: true, autoListen: false, motion: "system" };
 
 const QUALITIES: readonly Quality[] = ["performance", "balanced", "cinematic"];
 
@@ -64,6 +71,7 @@ export function parseSettings(raw: string | null): Settings {
   const v = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
   return {
     route: parseRoute(v.route),
+    voiceCloud: v.voiceCloud === true,
     autoListen: v.autoListen === true,
     quality: QUALITIES.includes(v.quality as Quality) ? v.quality as Quality : DEFAULT_SETTINGS.quality,
     startup: typeof v.startup === "boolean" ? v.startup : DEFAULT_SETTINGS.startup,

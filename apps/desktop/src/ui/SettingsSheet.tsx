@@ -1,7 +1,7 @@
 // View preferences. Changes apply at once and hold no user content.
 import { useEffect, useRef } from "react";
 import { motion } from "motion/react";
-import type { Quality, Settings } from "../app/settings.ts";
+import { providerName, type Quality, type Settings } from "../app/settings.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
 import type { GraphicsSupport } from "../core/webgl.ts";
 
@@ -14,6 +14,8 @@ const qualities: [Quality, string, string][] = [
 interface Props {
   settings: Settings;
   choose(route: string): void;
+  /** Use the hosted model for spoken questions too, or keep them local. */
+  speakWith(cloud: boolean): void;
   update(change: Partial<Settings>): void;
   /** Quality in use, lower than chosen when frames were slow. */
   effective: Quality;
@@ -24,7 +26,7 @@ interface Props {
   onClose(): void;
 }
 
-export function SettingsSheet({ settings, choose, update, effective, graphics, handsfree, canEnable, toggleHandsfree, onClose }: Props) {
+export function SettingsSheet({ settings, choose, speakWith, update, effective, graphics, handsfree, canEnable, toggleHandsfree, onClose }: Props) {
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => { first.current?.focus(); }, []);
   const graphicsNote = graphics === "hardware" ? null
@@ -43,6 +45,12 @@ export function SettingsSheet({ settings, choose, update, effective, graphics, h
     </fieldset>
     <fieldset>
       <legend>Voice</legend>
+      {settings.route && settings.route !== "local" && <label className="option check">
+        <input type="checkbox" aria-label="Hosted voice" checked={settings.voiceCloud}
+          onChange={e => speakWith(e.target.checked)}/>
+        <span><strong>Answer spoken questions with {providerName(settings.route)}</strong><small>Sends what you say
+          after the prompt without review. Charges may apply. Off uses local Qwen.</small></span>
+      </label>}
       <label className="option check">
         <input type="checkbox" aria-label="Hands-free" checked={handsfree} disabled={!handsfree && !canEnable}
           onChange={e => toggleHandsfree(e.target.checked)}/>

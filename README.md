@@ -23,7 +23,7 @@ Use the installed Python minor version for the bootstrap. Setup syncs from uv.lo
 
 On the first desktop launch after this update, choose **Local** for Qwen3-VL through Ollama or **API** for a hosted model. Change it later under **Settings → Answer model**. Select OpenRouter, OpenAI, Anthropic, Google Gemini, DeepSeek, xAI (Grok), Mistral or Groq. Paste your key into the masked field. A recognizable format starts a read-only check with that provider. For ambiguous formats, select the provider and click **Check with…**. Green means that the key check succeeded and Jarvis found a text model. Choose a listed model and click **Save key and use model**. Jarvis checks again before saving. Model listings cannot guarantee generation access, quota or billing status. Windows Credential Manager keeps one key per provider. Remove keys from the same panel.
 
-Review a typed question and check the destination before **Send once**. Providers may charge for requests. OpenRouter forwards prompts to a model host. Voice, screen capture and app tasks stay local. Use local Qwen for typed screen requests. See the [model guide](docs/phases/phase-38.md).
+Review a typed question and check the destination before **Send once**. Providers may charge for requests. OpenRouter forwards prompts to a model host. The chosen model also answers spoken questions, without review, unless you clear **Answer spoken questions with…** in Settings. Screen capture and app tasks stay local. Use local Qwen for typed screen requests. See the [model guide](docs/phases/phase-38.md).
 
 ## Phase 37 - Start app tasks by voice
 
@@ -35,7 +35,7 @@ Say or type “Look at my screen” or “Look at my screen and tell me what the
 
 ## Phase 35 - Talk without a wake phrase
 
-Press **Talk**, wait for **Speak now**, and ask your question. The meter shows the input level during capture. Talk sends a recognized question directly to local Qwen and speaks the reply. No review is needed. It leaves typed drafts alone. Use **Mute** to stop. For the old two-step flow, enable **Require “Hey Jarvis”** for this session. The [Phase 35 guide](docs/phases/phase-35.md) covers recognition feedback and troubleshooting. This change is in the development build.
+Press **Talk**, wait for **Speak now**, and ask your question. The meter shows the input level during capture. Talk sends a recognized question directly to the model chosen for voice and speaks the reply. No review is needed. It leaves typed drafts alone. Use **Mute** to stop. For the old two-step flow, enable **Require “Hey Jarvis”** for this session. The [Phase 35 guide](docs/phases/phase-35.md) covers recognition feedback and troubleshooting. This change is in the development build.
 
 Choose **Enable “Hey Jarvis”** once on the home screen to listen now and automatically on future launches. For this session alone, use **Settings → Hands-free this session**. The hands-free meter shows live microphone input. Say “Hey Jarvis”, pause for “Yes?” and ask when the panel says **Speak now**. If the meter stays flat, check the Windows default microphone and input volume. The more sensitive detector can also respond to similar sounds. JARVIS keeps listening for the name in the tray until you say “stop listening”, press Esc or Mute, or use the tray item **Mute microphone and stop hands-free**. Mute ends this session. Disable **Start hands-free on launch** in Settings to prevent future starts. Anyone nearby can trigger spoken answers and screen descriptions while listening is enabled.
 

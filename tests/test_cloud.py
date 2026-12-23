@@ -112,3 +112,21 @@ def test_key_policy():
     with pytest.raises(ValueError):
         model_keys.manage("openai", "save", "example\nsecond")
     assert model_keys._target("openai") != model_keys._target("openrouter")
+
+
+@pytest.mark.parametrize("name", cloud.ENDPOINTS)
+def test_spoken_questions_carry_instructions_and_recent_turns(name):
+    body = cloud.payload(name, "m", "And then?", "Be brief", (("First?", "One."),))
+    said = json.dumps(body)
+    assert said.count("Be brief") == 1
+    assert said.index("First?") < said.index("One.") < said.index("And then?")
+    if name == "gemini":
+        assert body["systemInstruction"] == {"parts": [{"text": "Be brief"}]}
+        assert [c["role"] for c in body["contents"]] == ["user", "model", "user"]
+    elif name == "anthropic":
+        assert body["system"] == "Be brief"
+        assert [m["role"] for m in body["messages"]] == ["user", "assistant", "user"]
+    elif name in ("openai", "xai"):
+        assert body["instructions"] == "Be brief" and body["store"] is False
+    else:
+        assert body["messages"][0] == {"role": "system", "content": "Be brief"}

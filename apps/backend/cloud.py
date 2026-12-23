@@ -1,4 +1,8 @@
-"""One approved desktop text request. Destinations are fixed, credentials are provider-specific."""
+"""Desktop text requests to the chosen provider. Fixed destinations, provider-specific credentials.
+
+Run as a module it sends one reviewed question exactly as shown. The voice worker uses the same
+client for spoken questions when the operator chose a hosted model for voice.
+"""
 
 import asyncio
 import json
@@ -10,7 +14,7 @@ from typing import Any
 import httpx
 
 from . import emergency, eyes
-from .inference import Answer, ModelUnavailable, validate_prompt
+from .inference import Answer, History, ModelUnavailable, messages, validate_prompt
 
 ENDPOINTS = {
     "openrouter": "https://openrouter.ai/api/v1/chat/completions",
@@ -42,15 +46,40 @@ def auth_headers(name: str, key: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {key}"}
 
 
-def payload(name: str, model: str, prompt: str) -> dict[str, Any]:
+def payload(
+    name: str, model: str, prompt: str, system: str = "", history: History = ()
+) -> dict[str, Any]:
+    turns = messages(prompt, history)
     if name == "gemini":
-        return {
-            "contents": [{"parts": [{"text": prompt}]}],
+        roles = {"user": "user", "assistant": "model"}
+        contents: list[dict[str, Any]] = [
+            {"role": roles[t["role"]], "parts": [{"text": t["content"]}]} for t in turns
+        ]
+        if not history:
+            del contents[0]["role"]
+        body: dict[str, Any] = {
+            "contents": contents,
             "generationConfig": {"maxOutputTokens": 2048},
         }
+        if system:
+            body["systemInstruction"] = {"parts": [{"text": system}]}
+        return body
     if name in ("openai", "xai"):
-        return {"model": model, "input": prompt, "store": False, "max_output_tokens": 2048}
-    return {"model": model, "messages": [{"role": "user", "content": prompt}], "max_tokens": 2048}
+        body = {
+            "model": model,
+            "input": turns if history else prompt,
+            "store": False,
+            "max_output_tokens": 2048,
+        }
+        if system:
+            body["instructions"] = system
+        return body
+    if system and name != "anthropic":
+        turns = [{"role": "system", "content": system}, *turns]
+    body = {"model": model, "messages": turns, "max_tokens": 2048}
+    if system and name == "anthropic":
+        body["system"] = system
+    return body
 
 
 def extract(name: str, data: dict[str, Any]) -> Answer:
@@ -89,7 +118,9 @@ class Cloud:
     route: str
     transport: httpx.AsyncBaseTransport | None = None
 
-    async def generate(self, prompt: str, *, reasoning: bool = False) -> Answer:
+    async def generate(
+        self, prompt: str, *, reasoning: bool = False, system: str = "", history: History = ()
+    ) -> Answer:
         from .model_keys import read_key
 
         validate_prompt(prompt)
@@ -113,7 +144,7 @@ class Cloud:
                     "POST",
                     ENDPOINTS[name].format(model),
                     headers=headers,
-                    json=payload(name, model, prompt),
+                    json=payload(name, model, prompt, system, history),
                 ) as response:
                     response.raise_for_status()
                     body = bytearray()

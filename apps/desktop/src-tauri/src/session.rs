@@ -20,6 +20,15 @@ pub struct Session {
     turn: Turn,
 }
 
+/// Shape check only. The worker maps the provider to a fixed address and validates the model.
+pub fn route_ok(route: &str) -> bool {
+    route.len() <= 150
+        && route.contains('/')
+        && route
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-/:".contains(&b))
+}
+
 impl Session {
     fn expire(&mut self) {
         match &self.turn {
@@ -53,13 +62,7 @@ impl Session {
     }
 
     pub fn propose_to(&mut self, question: String, route: String) -> bool {
-        if !route.is_empty()
-            && (route.len() > 150
-                || !route.contains('/')
-                || !route
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"._-/:".contains(&b)))
-        {
+        if !route.is_empty() && !route_ok(&route) {
             return false;
         }
         self.expire();
@@ -130,6 +133,10 @@ mod tests {
     fn binds_destination_at_review() {
         let mut s = Session::default();
         assert!(!s.propose_to("test".into(), "openai/test\nother".into()));
+        assert!(route_ok("openrouter/org/model:free"));
+        for bad in ["", "openai", "openai/a b", "openai/a\nspeak x"] {
+            assert!(!route_ok(bad), "{bad}");
+        }
         assert!(s.propose_to("test".into(), "openai/test".into()));
         assert!(!s.propose_to("changed".into(), "gemini/test".into()));
         assert_eq!(s.route, "openai/test");

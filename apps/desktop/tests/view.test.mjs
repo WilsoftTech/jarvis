@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { choose, dictate, emptyDraft } from "../src/app/draft.ts";
 import { CORE_STATES, deriveCore, settle, SUCCESS_MS, coreLabel } from "../src/app/coreState.ts";
-import { detectProvider, DEFAULT_SETTINGS, PROFILES, SETTLE_MS, greeting, lowerQuality, parseSettings } from "../src/app/settings.ts";
+import { detectProvider, DEFAULT_SETTINGS, PROFILES, SETTLE_MS, greeting, lowerQuality, parseSettings, voiceRoute } from "../src/app/settings.ts";
 
 test("dictation fills an empty box and leaves identical text alone", () => {
   const first = dictate(emptyDraft, "First question?");
@@ -86,7 +86,7 @@ test("settings accept only known values", () => {
   assert.deepEqual(parseSettings("[]"), DEFAULT_SETTINGS);
   assert.deepEqual(parseSettings('{"quality":"ultra","startup":"no","motion":1}'), DEFAULT_SETTINGS);
   assert.deepEqual(parseSettings('{"quality":"cinematic","startup":false,"motion":"reduce","x":1}'),
-    { route: null, quality: "cinematic", startup: false, autoListen: false, motion: "reduce" });
+    { route: null, voiceCloud: false, quality: "cinematic", startup: false, autoListen: false, motion: "reduce" });
   assert.equal(parseSettings('{"autoListen":"true"}').autoListen, false);
   assert.equal(parseSettings('{"autoListen":true}').autoListen, true);
 });
@@ -141,4 +141,14 @@ test("only distinctive key prefixes select a destination", () => {
   for (const key of ["sk-proj-", "sk-ambiguous-example-only", "unknown-key-format", "gsk_incomplete key value"]) {
     assert.equal(detectProvider(key), null);
   }
+});
+
+test("a hosted model answers speech only after its own opt-in", () => {
+  const saved = parseSettings('{"route":"openai/gpt-5-mini"}');
+  assert.equal(saved.voiceCloud, false);
+  assert.equal(voiceRoute(saved), "");
+  assert.equal(voiceRoute({ ...saved, voiceCloud: true }), "openai/gpt-5-mini");
+  assert.equal(voiceRoute({ route: "local", voiceCloud: true }), "");
+  assert.equal(voiceRoute({ route: null, voiceCloud: true }), "");
+  assert.equal(parseSettings('{"voiceCloud":"true"}').voiceCloud, false);
 });

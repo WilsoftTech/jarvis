@@ -492,7 +492,7 @@ def run_models(browser: Browser, out: Path, checks: Checks) -> None:
         page.get_by_label("Settings", exact=True).click()
         page.get_by_text("Key saved on this PC", exact=False).first.wait_for()
         page.get_by_role("button", name="Local Open weights").click()
-        page.get_by_text("Use local Qwen").click()
+        page.get_by_role("button", name="Use local Qwen").click()
         page.get_by_text("Send once").click()
         checks.check(
             f"{size} pending send retains reviewed destination",
@@ -524,6 +524,67 @@ def expected_core(renderer: str | None) -> str:
     if not renderer or any(name in renderer.lower() for name in software):
         return "static"
     return "realtime"
+
+
+def run_voice_model(browser: Browser, out: Path, checks: Checks) -> None:
+    """The model chosen in Settings must also answer speech, and the label must follow the host."""
+    route = "openrouter/deepseek/deepseek-v4-flash"
+    asked = "() => window.__host.calls.filter(([c]) => ['handsfree','mute'].includes(c))"
+    for size in [(380, 540), (442, 640)]:
+        page = open_view(
+            browser,
+            size,
+            {"route": route, "startup": False},
+            initial={"keys": {"openrouter": True}},
+        )
+        page.on("pageerror", lambda _: checks.check("no voice model script error", False))
+        page.wait_for_timeout(450)
+        page.locator(".wakeCard").click()
+        set_host(page, {"voice": ["wake", 1, "", "", False, 9, "", True, ""]})
+        checks.check(
+            f"{size} an older choice keeps speech local and says so",
+            page.evaluate(asked) == [["handsfree", {}]]
+            and "Local" in page.locator(".model").inner_text()
+            and "Voice uses local Qwen" in page.locator(".handsfree").inner_text(),
+        )
+        page.get_by_label("Settings", exact=True).click()
+        page.get_by_label("Hosted voice").click()
+        page.wait_for_timeout(300)
+        checks.check(
+            f"{size} switching mutes the running session first",
+            [c for c, _ in page.evaluate(asked)] == ["handsfree", "mute"],
+        )
+        set_host(page, {})
+        page.wait_for_function(f"({asked})().length === 3", timeout=10000)
+        checks.check(
+            f"{size} hands-free restarts with the chosen model",
+            page.evaluate(asked)[-1] == ["handsfree", {"route": route}],
+        )
+        set_host(page, {"voice": ["wake", 2, "", "", False, 9, "", True, route]})
+        checks.check(
+            f"{size} label names the model answering speech",
+            "OpenRouter" in page.locator(".model").inner_text() and fits(page)[0],
+        )
+        page.screenshot(path=out / f"{size[0]}x{size[1]}-voice-model.png")
+        set_host(page, {"voice": ["looking", 2, "", "", False, None, "", True, route]})
+        checks.check(
+            f"{size} screen questions stay local", "Local" in page.locator(".model").inner_text()
+        )
+        page.get_by_label("Settings", exact=True).click()
+        page.get_by_role("button", name="Local Open weights").click()
+        page.get_by_role("button", name="Use local Qwen").click()
+        set_host(page, {})
+        page.wait_for_function(f"({asked})().length === 5", timeout=10000)
+        checks.check(
+            f"{size} choosing local returns speech to this PC",
+            page.evaluate(asked)[-1] == ["handsfree", {}],
+        )
+        set_host(page, {"snapshot": ["stopped", 0, ""]})
+        page.wait_for_timeout(450)
+        checks.check(
+            f"{size} nothing restarts after an emergency stop", len(page.evaluate(asked)) == 5
+        )
+        page.close()
 
 
 def run_behaviour(browser: Browser, out: Path, checks: Checks) -> None:
@@ -833,7 +894,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     args.out.mkdir(parents=True, exist_ok=True)
     checks = Checks()
-    steps: list[Callable[..., None]] = [run_models, run_states, run_behaviour, run_startup]
+    steps: list[Callable[..., None]] = [
+        run_models,
+        run_voice_model,
+        run_states,
+        run_behaviour,
+        run_startup,
+    ]
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="msedge", headless=True)
         if not args.measure_only:

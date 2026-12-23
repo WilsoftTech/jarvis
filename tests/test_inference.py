@@ -1,6 +1,7 @@
 import asyncio
 import json
 import secrets
+from datetime import datetime
 
 import pytest
 
@@ -8,7 +9,7 @@ pytest.importorskip("fastapi", reason="Optional backend extra is absent")
 import httpx
 
 from apps.backend.core.config import ConfigurationError, Settings
-from apps.backend.inference import MODEL, MODEL_DIGEST, Answer, ModelUnavailable, Ollama
+from apps.backend.inference import MODEL, MODEL_DIGEST, Answer, ModelUnavailable, Ollama, dated
 from apps.backend.main import create_app
 
 TOKEN = secrets.token_hex(32)
@@ -167,3 +168,38 @@ def test_one_image_gets_a_larger_context_and_is_never_combined_with_reasoning():
         with pytest.raises(ValueError):
             asyncio.run(model.generate("q", image=image, reasoning=reasoning))
     assert len(bodies) == 2
+
+
+def test_conversation_uses_chat_and_warming_sends_no_text():
+    calls = []
+
+    def handle(request):
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [{"name": MODEL, "digest": MODEL_DIGEST}]})
+        body = json.loads(request.content)
+        calls.append((request.url.path, body))
+        done = {"model": MODEL, "done": True, "done_reason": "stop", "eval_count": 1}
+        return httpx.Response(200, text=json.dumps({**done, "message": {"content": "1879"}}))
+
+    model = Ollama(transport=httpx.MockTransport(handle))
+    history = (("Who was Einstein?", "A physicist."),)
+    answer = asyncio.run(model.generate("When was he born?", system="Brief", history=history))
+    assert answer.text == "1879"
+    path, body = calls[-1]
+    assert path == "/api/chat" and "prompt" not in body
+    assert [m["role"] for m in body["messages"]] == ["system", "user", "assistant", "user"]
+    asyncio.run(model.warm())
+    path, body = calls[-1]
+    assert path == "/api/generate" and set(body) == {"model", "stream", "options"}
+    assert body["options"]["num_ctx"] == 2048
+    for extra in ({"history": (("x" * 3001, "y"),)}, {"history": history, "image": "aW1n"}):
+        with pytest.raises(ValueError):
+            asyncio.run(model.generate("q", **extra))
+    refused = httpx.MockTransport(lambda _: httpx.Response(500))
+    asyncio.run(Ollama(transport=refused).warm())
+
+
+def test_the_model_is_told_the_date():
+    assert dated("Hi.", datetime(2026, 12, 23, 18, 5)) == (
+        "Hi. Today is Wednesday, 23 December 2026. The local time is 06:05 PM."
+    )

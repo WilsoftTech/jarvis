@@ -6,6 +6,7 @@ import unicodedata
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 from enum import StrEnum
+from time import monotonic
 
 from .windows import SpeechError, operate
 
@@ -64,6 +65,8 @@ def reply(command: str, now: datetime) -> str:
         "what time is it": now.strftime("The time is %I:%M %p."),
         "what is the date": now.strftime("Today is %A, %B %d, %Y."),
         "help": "You can ask for the time or date, or say hello.",
+        "what can you do": "I can answer questions, tell you the time and date, describe your "
+        "window when you say look at my screen, and work in apps you registered.",
     }.get(command.casefold(), "")
 
 
@@ -77,6 +80,68 @@ async def ask(question: str) -> str:
     except (ModelUnavailable, ValueError):
         raise SpeechError from None
     return answer.text
+
+
+class Conversation:
+    """Answers spoken questions with the operator's chosen model.
+
+    Recent turns stay in this process's memory so follow-up questions make sense, and are
+    dropped after a pause. Only questions this model answered are kept: clock replies, screen
+    descriptions and app tasks never enter the history. There is no fallback between models.
+    """
+
+    TURNS = 3
+    PAUSE_SECONDS = 300
+
+    def __init__(self, route: str = "", provider=None, clock: Callable[[], float] = monotonic):
+        self.route = route
+        self.failure = (
+            "No answer from the chosen model. Check the connection, key and credit in Settings."
+            if route
+            else "No local answer. Check Ollama or try a shorter question."
+        )
+        self._provider = provider
+        self._clock = clock
+        self._turns: list[tuple[str, str]] = []
+        self._last = 0.0
+
+    def _model(self):
+        if self._provider is None:
+            try:
+                if self.route:
+                    from ..cloud import Cloud
+
+                    self._provider = Cloud(self.route)
+                else:
+                    from ..inference import Ollama
+
+                    self._provider = Ollama()
+            except ImportError:
+                raise SpeechError from None
+        return self._provider
+
+    async def warm(self) -> None:
+        """Load the local model early. A hosted model is never contacted before a question."""
+        if not self.route:
+            await self._model().warm()
+
+    async def __call__(self, question: str) -> str:
+        provider = self._model()
+        from ..inference import MAX_HISTORY_BYTES, VOICE_SYSTEM, ModelUnavailable, dated
+
+        if self._clock() - self._last > self.PAUSE_SECONDS:
+            self._turns.clear()
+        while sum(len(p.encode()) for turn in self._turns for p in turn) > MAX_HISTORY_BYTES:
+            self._turns.pop(0)
+        try:
+            answer = await provider.generate(
+                question, system=dated(VOICE_SYSTEM), history=tuple(self._turns)
+            )
+        except (ModelUnavailable, ValueError, OSError):
+            raise SpeechError from None
+        self._turns = [*self._turns, (question, answer.text[:600])][-self.TURNS :]
+        self._last = self._clock()
+        return answer.text
 
 
 class Session:

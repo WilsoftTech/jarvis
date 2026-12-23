@@ -6,12 +6,14 @@ import json
 import os
 from contextlib import contextmanager
 from threading import Event
+from types import SimpleNamespace
 
 import pytest
 
 from apps.backend import emergency
 from apps.backend.voice import pipe, whisper, windows
 from apps.backend.voice.pipe import clean, command_of, parse, serve, turn
+from apps.backend.voice.session import Conversation
 from apps.backend.voice.windows import SpeechError
 
 
@@ -696,3 +698,93 @@ def test_legacy_dictation_never_looks():
     # Legacy listen returns the phrase for review; only Talk turns may look.
     events = run("listen", "", FakeSpeech(heard="look at my screen"))
     assert events[-1] == ("question", "look at my screen")
+
+
+class Brain:
+    def __init__(self):
+        self.asked, self.warmed = [], 0
+
+    async def warm(self):
+        self.warmed += 1
+
+    async def generate(self, prompt, *, system, history):
+        self.asked.append((prompt, history))
+        assert "Today is" in system
+        return SimpleNamespace(text=f"Answer {len(self.asked)}.")
+
+
+def test_handsfree_remembers_only_answered_questions_and_warms_the_local_model():
+    pytest.importorskip("httpx")
+    brain = Brain()
+    chosen = Conversation(provider=brain)
+    said = ["Who was Einstein", "What time is it?", "When was he born", "stop listening"]
+
+    class Speech(HandsFree):
+        async def __call__(self, mode, ready, **options):
+            await asyncio.sleep(0)
+            return await super().__call__(mode, ready, **options)
+
+    events = run_handsfree(Speech(said), chosen)
+    assert brain.asked == [
+        ("Who was Einstein", ()),
+        ("When was he born", (("Who was Einstein", "Answer 1."),)),
+    ]
+    assert brain.warmed == 4
+    assert "Einstein" not in str(events)
+
+
+def test_conversation_is_bounded_and_forgotten_after_a_pause():
+    pytest.importorskip("httpx")
+    now = [1000.0]
+    brain = Brain()
+    chosen = Conversation(provider=brain, clock=lambda: now[0])
+    for n in range(5):
+        asyncio.run(chosen(f"q{n}"))
+    assert [q for q, _ in brain.asked[-1][1]] == ["q1", "q2", "q3"]
+    now[0] += 301
+    asyncio.run(chosen("later"))
+    assert brain.asked[-1] == ("later", ())
+
+
+def test_a_hosted_model_is_never_contacted_before_a_question_and_never_falls_back():
+    inference = pytest.importorskip("apps.backend.inference", exc_type=ImportError)
+
+    class Broken(Brain):
+        async def generate(self, prompt, **options):
+            raise inference.ModelUnavailable("private")
+
+    brain = Broken()
+    chosen = Conversation("openai/test", brain)
+    speech = HandsFree(["Who was Einstein", "stop listening"])
+    run_handsfree(speech, chosen)
+    assert brain.warmed == 0
+    said = [t for m, t, _ in speech.calls if m == "speak"]
+    assert "chosen model" in said[1] and "Ollama" not in said[1]
+
+
+def test_voice_requests_accept_only_a_known_route():
+    pytest.importorskip("httpx")
+    assert parse(b"handsfree openai/gpt-5-mini\n") == ("handsfree", "openai/gpt-5-mini")
+    assert parse(b"direct openrouter/org/model:free\n")[1] == "openrouter/org/model:free"
+    for line in [b"direct other/x\n", b"wake openai/../x\n", b"listen openai/x\n"]:
+        with pytest.raises(ValueError):
+            parse(line)
+
+
+def test_long_answers_stop_after_a_whole_sentence():
+    answer = "The **first** sentence is long enough to keep on its own. " * 8
+    said = pipe.spoken(answer)
+    assert len(said) <= 320 and said.endswith("own.") and "*" not in said
+    # The limit falls exactly on a space.
+    text = "a" * 150 + ". " + "b" * 168 + " more words"
+    assert text[320] == " " and pipe.spoken(text) == "a" * 150 + "."
+
+
+def test_what_can_you_do_is_answered_without_a_model():
+    async def model(prompt):
+        pytest.fail("a small model invents abilities")
+
+    events = []
+    speech = HandsFree(["What can you do for me?"])
+    asyncio.run(turn("direct", "", lambda *e: events.append(e), speech, model=model))
+    assert "look at my screen" in str(events)

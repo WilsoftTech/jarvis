@@ -4,7 +4,7 @@ Wilsoft Labs aims to deliver responsive, private assistance on Windows. Keep nor
 
 ## Desktop model selection
 
-The WebView remembers an explicit local choice or a provider and model ID. The Rust session binds the destination to a single reviewed question and returns it with the snapshot. An empty destination uses the existing local worker. An approved API request uses a separate text-only worker with a fixed HTTPS destination. A separate helper manages per-provider Windows credentials over private pipes. Explicit key checks use fixed metadata endpoints. The UI ignores stale results, and the helper rechecks the key and selected ID before a write. See [ADR 044](docs/decisions/ADR-044.md) and [ADR 045](docs/decisions/ADR-045.md).
+The WebView remembers an explicit local choice or a provider and model ID. The Rust session binds the destination to a single reviewed question and returns it with the snapshot. An empty destination uses the existing local worker. An approved API request uses a separate text-only worker with a fixed HTTPS destination. A separate helper manages per-provider Windows credentials over private pipes. Explicit key checks use fixed metadata endpoints. The UI ignores stale results, and the helper rechecks the key and selected ID before a write. See [ADR 044](docs/decisions/ADR-044.md) and [ADR 045](docs/decisions/ADR-045.md). The view passes the opted-in voice route when it starts a turn. The host reports the route of the live worker, and the model label shows it. Hands-free keeps a short conversation in worker memory. See [ADR 047](docs/decisions/ADR-047.md).
 
 ## Desktop Talk
 

@@ -136,7 +136,8 @@ function CloudModel({ route, choose }: Props) {
     {verified && <label>Model<select aria-label="Model" value={model} disabled={busy} onChange={e => setModel(e.target.value)}>
       {models.map(id => <option key={id} value={id}>{id}</option>)}
     </select></label>}
-    <small>Approved text goes to {name}{provider === "openrouter" ? " and its model host" : ""}. Charges may apply.</small>
+    <small>Typed questions go to {name}{provider === "openrouter" ? " and its model host" : ""} after you review them.
+      Spoken questions go straight there, including from people nearby. Charges may apply.</small>
     {verified ? <button className="primary" disabled={busy || !model} onClick={() => void apply(key ? "save" : "use")}>
       {key ? "Save key and use model" : "Use model"}
     </button> : <button className="primary" disabled={busy || status === "checking" || (!saved && !key) ||
@@ -158,6 +159,6 @@ export function ModelPicker({ route, choose }: Props) {
         <small>Runs on this PC through Ollama. Requires the local model. No API key or external requests.</small></div>
       <button className="primary" onClick={() => choose("local")}>Use local Qwen</button>
     </>}
-    <small>Voice, screen and app tasks stay local.</small>
+    <small>Screen questions and app tasks stay local.</small>
   </div>;
 }
