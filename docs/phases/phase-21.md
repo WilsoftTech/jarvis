@@ -1,6 +1,6 @@
 # Phase 21 - Windows continuous integration
 
-**Implementation 100% complete** for the Windows workflow and local checks. Hosted execution remains unverified.
+**Implementation 100% complete** for the Windows workflow and local checks. The first six hosted runs failed. See [Hosted runs](#hosted-runs).
 
 ## What runs
 
@@ -67,9 +67,21 @@ voice and application workers with their native dependencies and uninstalled it.
 The tests also check failure propagation, refusal on a local or populated profile,
 resource selection, pinned action references and read-only workflow permissions.
 
+## Hosted runs
+
+The first six hosted runs, from 21 to 23 December 2026, passed the Python group and
+failed the desktop group, so the installer steps never ran. The job log was not
+available. Running the view check locally without a GPU failed two checks that always
+expected the real-time core. The view keeps a still core on software renderers by design.
+
+The check now reads the renderer itself. It requires the real-time core on hardware and
+the still core otherwise, and prints a note when the real-time core is not exercised.
+Every machine also checks the software renderer. Startup checks wait for the text
+instead of a fixed delay, which failed locally under load. Hosted runners do not cover
+the real-time core, so run the desktop group on a PC with a GPU before release.
+
 ## Activation
 
-No workflow has been pushed or dispatched. After an authorized push, inspect the
-first hosted run for image and network differences. Repository rules can then require
+Inspect the next hosted run, including the installer steps. Repository rules can then require
 **Windows verification** before merging. This implementation does not change those
 settings, grant release permissions or constitute independent approval.

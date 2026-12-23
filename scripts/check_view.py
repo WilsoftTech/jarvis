@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from playwright.sync_api import Browser, Page, Route, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 DIST = Path(__file__).resolve().parents[1] / "apps" / "desktop" / "dist"
 ORIGIN = "http://jarvis.test"
@@ -46,6 +47,7 @@ window.__TAURI_INTERNALS__ = {invoke: async (cmd, args) => {
     return h.keys[provider] ? "saved" : "missing";
   }
   h.calls.push([cmd, args ?? null]);
+  if (h.hang) await new Promise(() => {});
   if (h.fail) throw new Error("unavailable");
   if (cmd in h) return h[cmd];
   return ["listen", "handsfree", "propose", "act", "step"].includes(cmd) ? true : null;
@@ -165,6 +167,8 @@ def set_host(page: Page, state: dict[str, Any]) -> None:
         state,
     )
     page.wait_for_timeout(450)
+    # On a slow machine the previous panel can still be leaving.
+    page.wait_for_function("document.querySelectorAll('.home').length <= 1", timeout=10000)
 
 
 def status(page: Page) -> str:
@@ -499,13 +503,40 @@ def run_models(browser: Browser, out: Path, checks: Checks) -> None:
         page.close()
 
 
+def renderer_name(page: Page) -> str | None:
+    """Reads the browser's own renderer, independently of the view's classification."""
+    return page.evaluate(
+        """() => {
+          const canvas = document.createElement("canvas");
+          const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+          if (!gl) return null;
+          const info = gl.getExtension("WEBGL_debug_renderer_info");
+          const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+          gl.getExtension("WEBGL_lose_context")?.loseContext();
+          return name;
+        }"""
+    )
+
+
+def expected_core(renderer: str | None) -> str:
+    """Hosted runners have no GPU, where the view must keep the still core."""
+    software = ("swiftshader", "basic render", "llvmpipe", "softpipe", "software")
+    if not renderer or any(name in renderer.lower() for name in software):
+        return "static"
+    return "realtime"
+
+
 def run_behaviour(browser: Browser, out: Path, checks: Checks) -> None:
     page = open_view(
         browser, (442, 640), {"quality": "performance", "startup": False, "motion": "system"}
     )
     page.wait_for_timeout(1200)
+    renderer = renderer_name(page)
+    expected = expected_core(renderer)
+    if expected == "static":
+        print("NOTE  no hardware WebGL here, so the real-time core is not exercised")
     mode = page.locator(".core").get_attribute("data-mode")
-    checks.check("hardware WebGL runs the real-time core", mode == "realtime", str(mode))
+    checks.check("core matches the graphics hardware", mode == expected, f"{mode}, {renderer}")
 
     checks.check(
         "first input is the question box",
@@ -588,7 +619,9 @@ def run_behaviour(browser: Browser, out: Path, checks: Checks) -> None:
     page.wait_for_timeout(1000)
     page.screenshot(path=out / "442x640-idle-cinematic.png")
     checks.check(
-        "cinematic core runs", page.locator(".core").get_attribute("data-mode") == "realtime"
+        "cinematic core matches the graphics hardware",
+        page.locator(".core").get_attribute("data-mode") == expected,
+        expected,
     )
 
     page.click("text=Guide")
@@ -596,6 +629,29 @@ def run_behaviour(browser: Browser, out: Path, checks: Checks) -> None:
     page.screenshot(path=out / "442x640-guide.png")
     checks.check("guide keeps its anchors", page.locator("main[data-guide=header]").count() == 1)
     page.close()
+
+
+def startup_text(page: Page, expected: str) -> str:
+    """Waits for the text and reads it in one step, since the overlay closes by itself."""
+    try:
+        return page.wait_for_function(
+            """expected => {
+              const text = document.querySelector(".startup .checks")?.innerText ?? "";
+              return text.includes(expected) && text;
+            }""",
+            arg=expected,
+            timeout=10000,
+        ).json_value()
+    except PlaywrightTimeout:
+        return ""
+
+
+def startup_gone(page: Page) -> bool:
+    try:
+        page.wait_for_selector(".startup", state="detached", timeout=10000)
+    except PlaywrightTimeout:
+        return False
+    return True
 
 
 def run_startup(browser: Browser, out: Path, checks: Checks) -> None:
@@ -606,40 +662,50 @@ def run_startup(browser: Browser, out: Path, checks: Checks) -> None:
     checks.check(
         "controls exist under the startup overlay", page.locator("form input").count() == 1
     )
+    text = startup_text(page, "Connected")
     page.wait_for_timeout(700)
     page.screenshot(path=out / "442x640-startup-early.png")
     page.wait_for_timeout(700)
     page.screenshot(path=out / "442x640-startup-checks.png")
-    text = page.locator(".startup .checks").inner_text()
     checks.check(
         "startup reports the real host answer", "Connected" in text, text.replace("\n", " ")
     )
-    page.wait_for_timeout(1200)
-    checks.check(
-        "startup ends by itself without a fixed wait", page.locator(".startup").count() == 0
-    )
+    checks.check("startup ends by itself without a fixed wait", startup_gone(page))
     page.close()
 
     page = open_view(
-        browser, (442, 640), {"quality": "performance", "startup": True, "motion": "system"}
+        browser,
+        (442, 640),
+        {"quality": "performance", "startup": True, "motion": "system"},
+        initial={"fail": True},
     )
-    page.evaluate("window.__host.fail = true")
-    page.wait_for_timeout(1500)
-    text = page.locator(".startup .checks").inner_text() if page.locator(".startup").count() else ""
+    text = startup_text(page, "Unavailable")
     checks.check(
         "startup shows an unreachable host as unavailable",
         "Unavailable" in text,
         text.replace("\n", " "),
     )
     checks.check(
-        "startup claims nothing it could not check", "Clear" not in text and "Ready" not in text
+        "startup claims nothing it could not check",
+        bool(text) and "Clear" not in text and "Ready" not in text,
     )
-    page.keyboard.press("x")
-    page.wait_for_timeout(600)
-    checks.check("any key skips startup", page.locator(".startup").count() == 0)
+    startup_gone(page)
     checks.check(
         "no success shown while disconnected", status(page) == "disconnected", status(page)
     )
+    page.close()
+
+    # An unanswered host holds startup open, so only the key can close it.
+    page = open_view(
+        browser,
+        (442, 640),
+        {"quality": "performance", "startup": True, "motion": "system"},
+        initial={"hang": True},
+    )
+    page.wait_for_timeout(3000)
+    held = page.locator(".startup").count() == 1
+    page.keyboard.press("x")
+    checks.check("any key skips startup", held and startup_gone(page), f"held {held}")
     page.close()
 
 
@@ -683,6 +749,26 @@ def run_fallbacks(pw: Any, browser: Browser, out: Path, checks: Checks) -> None:
     page.screenshot(path=out / "442x640-no-webgl.png")
     page.close()
     nogl.close()
+
+    software = pw.chromium.launch(
+        channel="msedge",
+        headless=True,
+        args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    )
+    page = open_view(
+        software, (442, 640), {"quality": "cinematic", "startup": False, "motion": "system"}
+    )
+    page.wait_for_timeout(800)
+    renderer = renderer_name(page)
+    checks.check(
+        "software WebGL uses the still core",
+        "swiftshader" in (renderer or "").lower()
+        and page.locator(".core").get_attribute("data-mode") == "static"
+        and page.locator(".coreFallback").count() == 1,
+        str(renderer),
+    )
+    page.close()
+    software.close()
 
 
 def sample(
